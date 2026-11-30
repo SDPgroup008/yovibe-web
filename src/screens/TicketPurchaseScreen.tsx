@@ -926,7 +926,7 @@ const updateBuyerName = (index: number, name: string) => {
   }
 
 const handleInstallmentPurchase = async () => {
-    if (authoritativeConfigLoading || checkoutQuoteLoading || !checkoutQuote) {
+    if (authoritativeConfigLoading || checkoutQuoteLoading) {
       Alert.alert("Checking event", "Event details are still being verified. Please wait a moment and try again.")
       return
     }
@@ -1082,7 +1082,7 @@ const handleInstallmentPurchase = async () => {
   const handlePurchase = async () => {
     /* console.log("[handlePurchase] START - user:", user?.id || "visitor", "paymentMethod:", paymentMethod) */
 
-    if (authoritativeConfigLoading || checkoutQuoteLoading || !checkoutQuote) {
+    if (authoritativeConfigLoading || checkoutQuoteLoading) {
       Alert.alert("Checking event", "Event details are still being verified. Please wait a moment and try again.")
       return
     }
@@ -2031,7 +2031,7 @@ const handleInstallmentPurchase = async () => {
         style={[
           styles.purchaseButton,
           isLargeScreen && styles.desktopPurchaseButton,
-          (!paymentMethod || loading || authoritativeConfigLoading || checkoutQuoteLoading || !checkoutQuote || (!user && useInstallments) || (!user && !acceptedTerms)) && styles.purchaseButtonDisabled,
+          (!paymentMethod || loading || authoritativeConfigLoading || checkoutQuoteLoading || (useInstallments && !checkoutQuote) || (!user && useInstallments) || (!user && !acceptedTerms)) && styles.purchaseButtonDisabled,
         ]}
         onPress={() => {
           if (!user && !acceptedTerms) {
@@ -2040,7 +2040,7 @@ const handleInstallmentPurchase = async () => {
           }
           useInstallments ? handleInstallmentPurchase() : handlePurchase()
         }}
-        disabled={!paymentMethod || loading || authoritativeConfigLoading || checkoutQuoteLoading || !checkoutQuote || (!user && useInstallments) || (!user && !acceptedTerms)}
+        disabled={!paymentMethod || loading || authoritativeConfigLoading || checkoutQuoteLoading || (useInstallments && !checkoutQuote) || (!user && useInstallments) || (!user && !acceptedTerms)}
         activeOpacity={0.85}
       >
         {loading ? (
