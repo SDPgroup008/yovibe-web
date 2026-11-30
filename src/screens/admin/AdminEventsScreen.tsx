@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Alert, ActivityIndicator, Modal, TextInput } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import SupabaseService from "../../services/SupabaseService"
@@ -14,6 +14,13 @@ import { ResponsiveSkeleton } from "../../components/SkeletonLoader"
 const AdminEventsScreen: React.FC<AdminEventsScreenProps> = ({ navigation }) => {
   const { user: currentUser } = useAuth()
   const [events, setEvents] = useState<Event[]>([])
+  const [search, setSearch] = useState("")
+  const filteredEvents = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase()
+    if (!query) return events
+    return events.filter((event) => [event.name, event.venueName, event.slug]
+      .some((value) => String(value || "").toLocaleLowerCase().includes(query)))
+  }, [events, search])
   const [loading, setLoading] = useState(true)
   const [statusModalVisible, setStatusModalVisible] = useState(false)
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null)
@@ -258,14 +265,27 @@ const AdminEventsScreen: React.FC<AdminEventsScreenProps> = ({ navigation }) => 
     <View style={styles.container}>
       <Text style={styles.headerText}>Manage Events</Text>
       <Text style={styles.subHeaderText}>Total Events: {events.length}</Text>
+      <View style={styles.searchContainer}>
+        <Ionicons name="search" size={20} color="#94A3B8" />
+        <TextInput
+          style={styles.searchInput}
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search event name, venue or slug"
+          placeholderTextColor="#94A3B8"
+          accessibilityLabel="Search events"
+        />
+        {!!search && <TouchableOpacity onPress={() => setSearch("")} accessibilityRole="button" accessibilityLabel="Clear search"><Ionicons name="close-circle" size={20} color="#94A3B8" /></TouchableOpacity>}
+      </View>
+      {!!search.trim() && <Text style={styles.resultCount}>{filteredEvents.length} matching {filteredEvents.length === 1 ? "event" : "events"}</Text>}
       <FlatList
-        data={events}
+        data={filteredEvents}
         keyExtractor={(item) => item.id}
         renderItem={renderEventItem}
         contentContainerStyle={styles.listContainer}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>No events found</Text>
+            <Text style={styles.emptyText}>{search.trim() ? "No matching events found" : "No events found"}</Text>
           </View>
         }
       />
@@ -315,6 +335,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0a0a0f", padding: 16 },
   headerText: { fontSize: 24, fontWeight: "800", color: "#FFFFFF", marginBottom: 4, letterSpacing: -0.5 },
   subHeaderText: { fontSize: 14, color: "#888", marginBottom: 16 },
+  searchContainer: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#13131a", borderWidth: 1, borderColor: "#334155", borderRadius: 10, paddingHorizontal: 12, marginBottom: 12 },
+  searchInput: { flex: 1, color: "#fff", paddingVertical: 12, fontSize: 14 },
+  resultCount: { color: "#94A3B8", fontSize: 13, marginBottom: 12 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#0a0a0f" },
   loadingText: { color: "#FFFFFF", marginTop: 16 },
   listContainer: { paddingBottom: 16 },
