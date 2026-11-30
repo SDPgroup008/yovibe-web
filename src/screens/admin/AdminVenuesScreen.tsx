@@ -1,8 +1,8 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect } from "react"
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Alert, ActivityIndicator } from "react-native"
+import { useState, useEffect, useMemo } from "react"
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Alert, ActivityIndicator, TextInput } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import SupabaseService from "../../services/SupabaseService"
 import { useAuth } from "../../contexts/AuthContext"
@@ -13,6 +13,13 @@ import { ResponsiveSkeleton } from "../../components/SkeletonLoader"
 const AdminVenuesScreen: React.FC<AdminVenuesScreenProps> = ({ navigation }) => {
   const { user: currentUser } = useAuth()
   const [venues, setVenues] = useState<Venue[]>([])
+  const [search, setSearch] = useState("")
+  const filteredVenues = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase()
+    if (!query) return venues
+    return venues.filter((venue) => [venue.name, venue.location, venue.slug || venue.id]
+      .some((value) => String(value || "").toLocaleLowerCase().includes(query)))
+  }, [venues, search])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -108,14 +115,22 @@ const AdminVenuesScreen: React.FC<AdminVenuesScreenProps> = ({ navigation }) => 
       <Text style={styles.headerText}>Manage Venues</Text>
       <Text style={styles.subHeaderText}>Total Venues: {venues.length}</Text>
 
+      <View style={styles.searchContainer}>
+        <Ionicons name="search" size={20} color="#94A3B8" />
+        <TextInput style={styles.searchInput} value={search} onChangeText={setSearch}
+          placeholder="Search venue name, location or slug" placeholderTextColor="#94A3B8" accessibilityLabel="Search venues" />
+        {!!search && <TouchableOpacity onPress={() => setSearch("")} accessibilityRole="button" accessibilityLabel="Clear search"><Ionicons name="close-circle" size={20} color="#94A3B8" /></TouchableOpacity>}
+      </View>
+      {!!search.trim() && <Text style={styles.resultCount}>{filteredVenues.length} matching {filteredVenues.length === 1 ? "venue" : "venues"}</Text>}
+
       <FlatList
-        data={venues}
+        data={filteredVenues}
         keyExtractor={(item) => item.id}
         renderItem={renderVenueItem}
         contentContainerStyle={styles.listContainer}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>No venues found</Text>
+            <Text style={styles.emptyText}>{search.trim() ? "No matching venues found" : "No venues found"}</Text>
           </View>
         }
       />
@@ -124,6 +139,9 @@ const AdminVenuesScreen: React.FC<AdminVenuesScreenProps> = ({ navigation }) => 
 }
 
 const styles = StyleSheet.create({
+  searchContainer: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#13131a", borderWidth: 1, borderColor: "#334155", borderRadius: 10, paddingHorizontal: 12, marginBottom: 12 },
+  searchInput: { flex: 1, color: "#fff", paddingVertical: 12, fontSize: 14 },
+  resultCount: { color: "#94A3B8", fontSize: 13, marginBottom: 12 },
   container: {
     flex: 1,
     backgroundColor: "#121212",
