@@ -30,7 +30,9 @@ const AdminVenuesScreen: React.FC<AdminVenuesScreenProps> = ({ navigation }) => 
     }
 
     loadVenues()
-  }, [currentUser, navigation])
+    // Compat navigation is recreated on render; depending on it here causes
+    // typing into search to reload the list and unmount the input.
+  }, [currentUser?.userType])
 
   const loadVenues = async () => {
     try {

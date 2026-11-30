@@ -37,7 +37,9 @@ const AdminEventsScreen: React.FC<AdminEventsScreenProps> = ({ navigation }) => 
       return
     }
     loadEvents()
-  }, [currentUser, navigation])
+    // Compat navigation is recreated on render; depending on it here causes
+    // typing into search to reload the list and unmount the input.
+  }, [currentUser?.userType])
 
   const loadEvents = async () => {
     try {
