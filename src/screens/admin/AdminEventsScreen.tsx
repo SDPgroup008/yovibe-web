@@ -154,7 +154,7 @@ const AdminEventsScreen: React.FC<AdminEventsScreenProps> = ({ navigation }) => 
       }
 
       const s = data.summary
-      const summaryText = `Tickets: ${s.soldCount}\nGross: UGX ${s.gross.toLocaleString()}\nCommission (15%): UGX ${s.commission.toLocaleString()}\nNet to venue: UGX ${s.venueRevenue.toLocaleString()}\nRefunds: ${s.completedRefunds} (UGX ${s.refundAmount.toLocaleString()})\nPayouts: UGX ${s.payoutsTotal.toLocaleString()}\nClawbacks: UGX ${s.clawbacks.toLocaleString()}`
+      const summaryText = `Tickets: ${s.soldCount}\nGross: UGX ${s.gross.toLocaleString()}\nPlatform commission: UGX ${s.commission.toLocaleString()}\nNet to venue: UGX ${s.venueRevenue.toLocaleString()}\nRefunds: ${s.completedRefunds} (UGX ${s.refundAmount.toLocaleString()})\nPayouts: UGX ${s.payoutsTotal.toLocaleString()}\nClawbacks: UGX ${s.clawbacks.toLocaleString()}`
 
       if (typeof document !== "undefined" && data.pdfBase64) {
         downloadPdf(data.pdfBase64, `${eventId}-sales-report.pdf`)

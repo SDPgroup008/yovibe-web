@@ -5,7 +5,7 @@ const { priceScale } = require('../../shared/eventMoney');
 //  - Payment verification directly against PesaPal / PawaPay
 //  - Ticket QR signing (HMAC secret stays server-side only)
 //  - R2 uploads (QR images, buyer security photos)
-//  - Revenue split + gateway fee math (mirrors the client, 15% commission)
+//  - Revenue split + gateway fee math using the checkout-snapshotted commission
 //  - Basic ticket creation for stranded-fulfillment retry
 //
 // Used by: fulfill-purchase, pesapal-ipn, pawapay-deposit-callback,
@@ -19,7 +19,7 @@ const { requiredEnv, assertPesapalUrl, assertPawaPayUrl, getSiteUrl } = require(
 const { uploadObject, deleteObject, privateKeyFromReference } = require('./r2');
 const { notifyEventOrganizersAndAdmins, NOTIFICATION_TYPES } = require('./personalNotifications');
 
-const APP_COMMISSION_RATE = 0.15;
+const DEFAULT_APP_COMMISSION_RATE = 0.10;
 
 // ─── QR signing ─────────────────────────────────────────────────────────────
 
@@ -96,8 +96,8 @@ async function loadEvent(admin, eventId) {
 
 // ─── Revenue / fees ─────────────────────────────────────────────────────────
 
-function calculateRevenueSplit(total, scale = 1) {
-  const appCommission = Math.round(total * scale * APP_COMMISSION_RATE) / scale;
+function calculateRevenueSplit(total, scale = 1, commissionRate = DEFAULT_APP_COMMISSION_RATE) {
+  const appCommission = Math.round(total * scale * commissionRate) / scale;
   return { appCommission, venueRevenue: Math.round((total - appCommission) * scale) / scale };
 }
 
@@ -477,6 +477,8 @@ async function createTicketServerSide(admin, {
   pesapalTransactionId,
   pesapalConfirmationCode,
   salePayoutEligible = false,
+  customerServiceFee = 0,
+  commissionRate = DEFAULT_APP_COMMISSION_RATE,
 }) {
   const eventSlug = event.slug || event.id;
   // Match the client model exactly: the app treats the public slug as the
@@ -489,8 +491,9 @@ async function createTicketServerSide(admin, {
   const subtotal = unitPrice == null ? total : Number(unitPrice);
   const lateFee = Math.max(0, Math.round((total - subtotal) * scale) / scale);
   const isLatePurchase = lateFee > 0;
-  const { appCommission, venueRevenue } = calculateRevenueSplit(total, scale);
-  const gatewayFee = payment.gatewayFeeShare ?? calculateGatewayFee(payment.method, total);
+  const { appCommission, venueRevenue } = calculateRevenueSplit(total, scale, commissionRate);
+  const chargedAmount = Math.round((total + Number(customerServiceFee || 0)) * scale) / scale;
+  const gatewayFee = payment.gatewayFeeShare ?? calculateGatewayFee(payment.method, chargedAmount);
   const purchaseDeadline = new Date(startTime.getTime() - 24 * 60 * 60 * 1000);
 
   const id = uuidv4();
@@ -537,6 +540,9 @@ async function createTicketServerSide(admin, {
     late_fee: lateFee,
     venue_revenue: venueRevenue,
     app_commission: appCommission,
+    customer_service_fee: Number(customerServiceFee || 0),
+    customer_total_paid: chargedAmount,
+    commission_percent: Math.round(Number(commissionRate || DEFAULT_APP_COMMISSION_RATE) * 100),
     purchase_date: new Date().toISOString(),
     purchase_deadline: purchaseDeadline.toISOString(),
     event_start_time: startTime.toISOString(),

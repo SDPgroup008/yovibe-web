@@ -2,6 +2,7 @@ const { installmentAmounts } = require('../../shared/eventMoney');
 const crypto = require('node:crypto');
 const { amountMatches, invalid, ticketQuote } = require('./marketPayments');
 const { getAdminClient } = require('./supabaseAdmin');
+const { loadPlatformPricing, priceTicketQuote } = require('./platformPricing');
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 async function prepareAttempt(body, admin = getAdminClient()) {
@@ -15,7 +16,12 @@ async function prepareAttempt(body, admin = getAdminClient()) {
   let quote;
   let snapshot;
   if (context.purpose === 'ticket') {
-    quote = ticketQuote(event, context.ticketType, context.quantity);
+    quote = priceTicketQuote(
+      ticketQuote(event, context.ticketType, context.quantity),
+      event,
+      context.quantity,
+      await loadPlatformPricing(admin),
+    );
     if (!Array.isArray(context.buyerNames) || context.buyerNames.length !== context.quantity ||
         !Array.isArray(context.deliveryEmails) || context.deliveryEmails.length !== context.quantity) throw invalid('Attendee details are incomplete');
     if (context.buyerPhotoDataUrl && (typeof context.buyerPhotoDataUrl !== 'string' ||
@@ -33,9 +39,20 @@ async function prepareAttempt(body, admin = getAdminClient()) {
     const part = plan.installments[index];
     if (!part || part.status === 'paid') throw invalid('Installment unavailable');
     const validPlan = await planQuote(admin, event, plan);
-    if (!amountMatches(plan.total_amount, validPlan.amount)) throw invalid('Installment plan price requires review', 409);
-    const expected = installmentAmounts(validPlan.amount, plan.installments.length, event.country_code, event.currency)[index];
-    if (!amountMatches(expected.totalDue, part.totalDue) || !amountMatches(expected.amount, part.amount)) throw invalid('Installment amount requires review', 409);
+    if (!amountMatches(plan.total_amount, validPlan.faceAmount ?? validPlan.amount)) throw invalid('Installment plan price requires review', 409);
+    if (!amountMatches(plan.customer_service_fee_total || 0, validPlan.customerServiceFee || 0) ||
+        Number(plan.commission_percent || 10) !== Number(validPlan.commissionPercent || 10)) {
+      throw invalid('Installment pricing requires review', 409);
+    }
+    const expected = installmentAmounts(
+      validPlan.faceAmount ?? validPlan.amount,
+      plan.installments.length,
+      event.country_code,
+      event.currency,
+      plan.customer_service_fee_total || 0,
+    )[index];
+    if (!amountMatches(expected.totalDue, part.totalDue) || !amountMatches(expected.amount, part.amount) ||
+        !amountMatches(expected.customerServiceFee || 0, part.customerServiceFee || 0)) throw invalid('Installment amount requires review', 409);
     quote = { amount: expected.totalDue };
     snapshot = { checkoutHoldId: plan.checkout_hold_id, quote: validPlan };
   } else if (context.purpose === 'sponsorship') {
@@ -47,7 +64,12 @@ async function prepareAttempt(body, admin = getAdminClient()) {
     snapshot = {};
   } else throw invalid('Invalid checkout purpose');
 
-  if (!amountMatches(quote.amount, body.amount)) throw invalid('Ticket prices have changed. Refresh checkout.', 409);
+  // The server is authoritative. For a short deployment transition the client
+  // may still supply the face amount, but the initiated payment always uses
+  // the re-quoted amount (including any enabled buyer service fee).
+  if (!amountMatches(quote.amount, body.amount) && !amountMatches(quote.faceAmount ?? quote.amount, body.amount)) {
+    throw invalid('Ticket prices have changed. Refresh checkout.', 409);
+  }
   return { id: crypto.randomUUID(), purpose: context.purpose, subject_id: context.subjectId,
     installment_index: context.purpose === 'installment' ? context.installmentIndex : -1,
     event_slug: event.slug, country_code: event.country_code, currency: event.currency,
@@ -84,7 +106,12 @@ async function planQuote(admin, event, plan) {
     if (error) throw error;
     if (data?.checkout?.quote) return data.checkout.quote;
   }
-  return ticketQuote(event, plan.ticket_type, plan.quantity, new Date(plan.created_at));
+  return priceTicketQuote(
+    ticketQuote(event, plan.ticket_type, plan.quantity, new Date(plan.created_at)),
+    event,
+    plan.quantity,
+    await loadPlatformPricing(admin),
+  );
 }
 
 module.exports = { prepareAttempt, saveAttempt, planQuote };

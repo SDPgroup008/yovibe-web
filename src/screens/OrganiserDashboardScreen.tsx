@@ -821,7 +821,7 @@ const OrganiserDashboardScreen: React.FC = () => {
         URL.revokeObjectURL(url)
       }
       const s = data.summary
-      Alert.alert("Report Downloaded", `PDF report exported for ${s.eventName}.\n\nTickets: ${s.soldCount}\nGross: ${currency} ${s.gross.toLocaleString()}\nCommission (15%): ${currency} ${s.commission.toLocaleString()}\nNet to venue: ${currency} ${s.venueRevenue.toLocaleString()}\nRefunds: ${s.completedRefunds} (${currency} ${s.refundAmount.toLocaleString()})\nPayouts: ${currency} ${s.payoutsTotal.toLocaleString()}\nClawbacks: ${currency} ${s.clawbacks.toLocaleString()}`)
+      Alert.alert("Report Downloaded", `PDF report exported for ${s.eventName}.\n\nTickets: ${s.soldCount}\nGross: ${currency} ${s.gross.toLocaleString()}\nPlatform commission: ${currency} ${s.commission.toLocaleString()}\nNet to venue: ${currency} ${s.venueRevenue.toLocaleString()}\nRefunds: ${s.completedRefunds} (${currency} ${s.refundAmount.toLocaleString()})\nPayouts: ${currency} ${s.payoutsTotal.toLocaleString()}\nClawbacks: ${currency} ${s.clawbacks.toLocaleString()}`)
     } catch (error) {
       console.error("Report error:", error)
       Alert.alert("Error", "Failed to download report")

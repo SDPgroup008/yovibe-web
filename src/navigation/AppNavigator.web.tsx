@@ -47,6 +47,7 @@ import AdminRefundsScreen from "../screens/admin/AdminRefundsScreen"
 import AdminWithdrawalsScreen from "../screens/admin/AdminWithdrawalsScreen"
 import AdminPayoutsScreen from "../screens/admin/AdminPayoutsScreen"
 import AdminGeocodeScreen from "../screens/admin/AdminGeocodeScreen"
+import AdminPricingSettingsScreen from "../screens/admin/AdminPricingSettingsScreen"
 import SettingsScreen from "../screens/SettingsScreen"
 import HelpSupportScreen from "../screens/HelpSupportScreen"
 import OrganiserDashboardScreen from "../screens/OrganiserDashboardScreen"
@@ -529,6 +530,7 @@ export const ProfileStackNavigator = () => {
       <ProfileStack.Screen name="AdminWithdrawals" component={AdminWithdrawalsScreen} options={{ title: "Revenue Withdrawals" }} />
       <ProfileStack.Screen name="AdminPayouts" component={AdminPayoutsScreen} options={{ title: "Payout Requests" }} />
       <ProfileStack.Screen name="AdminGeocode" component={AdminGeocodeScreen} options={{ title: "Venue Geocoding" }} />
+      <ProfileStack.Screen name="AdminPricingSettings" component={AdminPricingSettingsScreen} options={{ title: "Platform Pricing" }} />
       <ProfileStack.Screen name="Settings" component={SettingsScreen} options={{ title: "Settings" }} />
       <ProfileStack.Screen name="HelpSupport" component={HelpSupportScreen} options={{ title: "Help & Support" }} />
       <ProfileStack.Screen name="AddVibe" component={AddVibeScreen} options={{ title: "Add Vibe" }} />

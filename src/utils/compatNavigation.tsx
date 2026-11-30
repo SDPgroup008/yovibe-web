@@ -57,6 +57,7 @@ export const useCompatNavigation = (): CompatNavigation => {
         'AdminWithdrawals': () => navigate('/profile/admin/withdrawals'),
         'AdminPayouts': () => navigate('/profile/admin/payouts'),
         'AdminGeocode': () => navigate('/profile/admin/geocode'),
+        'AdminPricingSettings': () => navigate('/profile/admin/pricing'),
         'Settings': () => navigate('/profile/settings'),
         'HelpSupport': () => navigate('/profile/help'),
         'About': () => navigate('/about'),

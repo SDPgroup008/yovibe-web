@@ -21,7 +21,7 @@ test('table prices, installment fees and the per-ticket shares reconcile to the 
     entry_fees: [{ name: 'Table', amount: 'USD 25.15', isTable: true, tableSize: 3 }] };
   expect(ticketQuote(event, 'Table', 6, new Date('2026-10-01T05:59:59Z')).amount).toBe('50.30');
   expect(ticketQuote(event, 'Table', 6, new Date('2026-10-01T06:00:00Z')).amount).toBe('55.33');
-  expect(installmentAmounts(50.30, 2, 'CD', 'USD')).toEqual(Array(2).fill({ amount: 25.15, serviceFee: 2.01, totalDue: 27.16 }));
+  expect(installmentAmounts(50.30, 2, 'CD', 'USD')).toEqual(Array(2).fill({ amount: 25.15, serviceFee: 2.01, customerServiceFee: 0, totalDue: 27.16 }));
   expect([0, 1, 2].map(i => ticketShare(25.15, 3, i, 100))).toEqual([8.39, 8.38, 8.38]);
   expect(lateFeeStartsAt('2026-10-01', 'UG').toISOString()).toBe('2026-10-01T04:00:00.000Z');
 });

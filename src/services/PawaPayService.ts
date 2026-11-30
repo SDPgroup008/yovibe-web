@@ -24,7 +24,8 @@ async function safeJson<T>(response: Response): Promise<T> {
 }
 
 export class PawaPayService {
-  private static APP_COMMISSION_RATE = 0.15
+  // Browser fallback only; finalized tickets use the server-snapshotted rate.
+  private static APP_COMMISSION_RATE = 0.10
 
   static calculateRevenueSplit(totalAmount: number): {
     appCommission: number

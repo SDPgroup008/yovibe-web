@@ -79,7 +79,7 @@ export default function AdminWithdrawalsScreen() {
   const gatewayTotal = selectedEvents.reduce((s, e) => s + e.gatewayFees, 0)
   const commissionTotal = selectedEvents.reduce((s, e) => s + e.appCommission, 0)
   const netRevenue = grossTotal - commissionTotal
-  // App commission net = 15% of gross minus payment gateway fees (which the app
+  // App commission net = recorded ticket commissions minus payment gateway fees (which the app
   // pays out of its commission).
   const appCommissionNet = Math.max(0, commissionTotal - gatewayTotal)
   // Selected withdrawal amount depends on the mode chosen by the admin.
@@ -410,7 +410,7 @@ export default function AdminWithdrawalsScreen() {
                   <Ionicons name={withdrawType === "commission" ? "radio-button-on" : "radio-button-off"} size={20} color={withdrawType === "commission" ? "#00D4FF" : "#666"} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.typeOptionTitle}>App Commission (Net)</Text>
-                    <Text style={styles.typeOptionSub}>15% Commission − Gateway Fees</Text>
+                    <Text style={styles.typeOptionSub}>Recorded commission − Gateway Fees</Text>
                   </View>
                   <Text style={styles.typeOptionAmount}>UGX {appCommissionNet.toLocaleString()}</Text>
                 </TouchableOpacity>
@@ -420,7 +420,7 @@ export default function AdminWithdrawalsScreen() {
               <View style={styles.breakdownCard}>
                 <Text style={styles.breakdownTitle}>Selected Events: {selectedEvents.length}</Text>
                 <Row label="Gross Revenue" value={`UGX ${grossTotal.toLocaleString()}`} />
-                <Row label="App Commission (15% incl. gateway)" value={`- UGX ${commissionTotal.toLocaleString()}`} color="#FF6B6B" />
+                <Row label="App Commission (incl. gateway)" value={`- UGX ${commissionTotal.toLocaleString()}`} color="#FF6B6B" />
                 <Row label="Gateway Fees (inside commission)" value={`UGX ${gatewayTotal.toLocaleString()}`} color="#888" />
                 <View style={styles.breakdownDivider} />
                 <Row label="Net Withdrawal" value={`UGX ${Math.max(0, withdrawAmount).toLocaleString()}`} bold color="#00D4FF" />

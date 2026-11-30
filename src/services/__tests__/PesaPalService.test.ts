@@ -30,10 +30,10 @@ describe("PesaPalService.calculateTicketPrice", () => {
 })
 
 describe("PesaPalService.calculateRevenueSplit", () => {
-  it("splits the 15% app commission from venue revenue", () => {
+  it("uses the 10% display fallback while the server snapshots the configured rate", () => {
     const result = PesaPalService.calculateRevenueSplit(100000)
-    expect(result.appCommission).toBe(15000)
-    expect(result.venueRevenue).toBe(85000)
-    expect(result.commissionRate).toBe(0.15)
+    expect(result.appCommission).toBe(10000)
+    expect(result.venueRevenue).toBe(90000)
+    expect(result.commissionRate).toBe(0.10)
   })
 })

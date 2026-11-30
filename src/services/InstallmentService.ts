@@ -37,9 +37,9 @@ export class InstallmentService {
   static previewPlan(
     totalAmount: number,
     planType: InstallmentPlanType,
-    eventDate: Date, country = "UG", currency = "UGX"
+    eventDate: Date, country = "UG", currency = "UGX", customerServiceFeeTotal = 0
   ): Installment[] {
-    const baseAmounts = installmentAmounts(totalAmount, Number(planType), country, currency)
+    const baseAmounts = installmentAmounts(totalAmount, Number(planType), country, currency, customerServiceFeeTotal)
     const dueDates = buildDueDates(planType, eventDate)
 
     return baseAmounts.map((part, i) => {
@@ -61,6 +61,8 @@ export class InstallmentService {
     planType: InstallmentPlanType,
     totalAmount: number,
     lateFee: number,
+    customerServiceFeeTotal: number,
+    commissionPercent: number,
     buyerInfo: {
       buyerId?: string
       buyerEmail: string
@@ -84,7 +86,7 @@ export class InstallmentService {
       name?: string
     }
   ): Promise<{ planId: string; depositId?: string; paymentUrl?: string; orderId?: string; trackingId?: string }> {
-    const installments = this.previewPlan(totalAmount, planType, event.date, event.countryCode, event.currency)
+    const installments = this.previewPlan(totalAmount, planType, event.date, event.countryCode, event.currency, customerServiceFeeTotal)
 
     const plan: Omit<InstallmentPlan, "id"> = {
       buyerId: buyerInfo.buyerId,
@@ -110,6 +112,8 @@ export class InstallmentService {
       baseTotal: totalAmount - lateFee,
       lateFee,
       totalAmount,
+      customerServiceFeeTotal,
+      commissionPercent,
       installments,
       installmentsPaid: 0,
       amountPaid: 0,
@@ -389,7 +393,11 @@ export class InstallmentService {
       paymentDetails.name || "",
       "",
       typeof window !== "undefined" ? window.location.origin : "",
-      paymentDetails.name
+      paymentDetails.name,
+      undefined,
+      undefined,
+      { purpose: "installment", eventSlug: event.id, subjectId: planId, installmentIndex },
+      event.currency || "UGX",
     )
     if (!result.success) throw new Error(result.error || "Payment failed")
     return { paymentUrl: result.paymentUrl, orderId: result.orderId, trackingId: result.trackingId }
@@ -425,6 +433,8 @@ export class InstallmentService {
       base_total: plan.baseTotal,
       late_fee: plan.lateFee,
       total_amount: plan.totalAmount,
+      customer_service_fee_total: plan.customerServiceFeeTotal || 0,
+      commission_percent: plan.commissionPercent || 10,
       installments: plan.installments,
       installments_paid: plan.installmentsPaid,
       amount_paid: plan.amountPaid,
@@ -440,6 +450,7 @@ export class InstallmentService {
       index: i.index,
       amount: i.amount,
       serviceFee: i.serviceFee ?? Math.round(i.amount * INSTALLMENT_SERVICE_FEE_RATE),
+      customerServiceFee: i.customerServiceFee ?? 0,
       totalDue: i.totalDue ?? i.amount + Math.round(i.amount * INSTALLMENT_SERVICE_FEE_RATE),
       dueDate: new Date(i.dueDate),
       status: i.status,
@@ -480,6 +491,8 @@ export class InstallmentService {
       baseTotal: row.base_total,
       lateFee: row.late_fee || 0,
       totalAmount: row.total_amount,
+      customerServiceFeeTotal: row.customer_service_fee_total ?? 0,
+      commissionPercent: row.commission_percent ?? 10,
       installments,
       installmentsPaid: row.installments_paid || 0,
       amountPaid: row.amount_paid || 0,

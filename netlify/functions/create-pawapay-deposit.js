@@ -82,11 +82,13 @@ exports.handler = async (event, context) => {
       route = await require('../shared/marketPayments').paymentRoute({ country: attempt.country_code, currency: attempt.currency,
         operation: 'DEPOSIT', provider, amount: attempt.amount, phoneNumber });
     }
+    const effectiveAmount = Number(route?.amount ?? numericAmount)
+    const effectiveCurrency = attempt?.currency || normalizedCurrency
     const formattedPhone = route?.phoneNumber || normalizeUgandanPhone(phoneNumber)
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || (!route && !Number.isInteger(numericAmount))) {
+    if (!Number.isFinite(effectiveAmount) || effectiveAmount <= 0 || (!route && !Number.isInteger(effectiveAmount))) {
       return { statusCode: 400, body: JSON.stringify({ success: false, error: 'Amount must be a positive whole number for UGX' }) }
     }
-    if (normalizedCurrency === 'UGX' && numericAmount > PAWAPAY_MOBILE_MONEY_MAX_UGX) {
+    if (effectiveCurrency === 'UGX' && effectiveAmount > PAWAPAY_MOBILE_MONEY_MAX_UGX) {
       return { statusCode: 400, body: JSON.stringify({ success: false, error: PAWAPAY_MOBILE_MONEY_LIMIT_MESSAGE }) }
     }
     if (!route && normalizedCurrency !== 'UGX') {
@@ -111,7 +113,7 @@ exports.handler = async (event, context) => {
     const payload = {
       depositId,
       amount: route?.amount || String(numericAmount),
-      currency: normalizedCurrency,
+      currency: effectiveCurrency,
       payer: {
         type: "MMO",
         accountDetails: {

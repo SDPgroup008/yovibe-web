@@ -1,5 +1,7 @@
 const { getPesapalToken, invalidatePesapalToken } = require('../shared/pesapalAuth');
 const { requiredEnv, assertPesapalUrl, assertSiteUrl } = require('../shared/runtimeConfig');
+const { getAdminClient } = require('../shared/supabaseAdmin');
+const { prepareAttempt, saveAttempt } = require('../shared/checkoutAttempt');
 
 exports.handler = async (event) => {
   const headers = {
@@ -18,12 +20,12 @@ exports.handler = async (event) => {
   }
 
   try {
-    const { amount, description, buyerEmail, buyerPhone, callbackUrl, buyerName, buyerFirstName, buyerLastName } = JSON.parse(event.body);
+    const { amount, currency: requestedCurrency, description, buyerEmail, buyerPhone, callbackUrl, buyerName, buyerFirstName, buyerLastName, checkout } = JSON.parse(event.body);
     const apiUrl = assertPesapalUrl(requiredEnv('PESAPAL_API_URL'));
     const baseUrl = assertPesapalUrl(requiredEnv('PESAPAL_BASE_URL'));
     const expectedSite = assertSiteUrl(requiredEnv('SITE_URL'));
 
-    const parsedAmount = parseFloat(amount);
+    let parsedAmount = parseFloat(amount);
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
       throw new Error('Invalid amount');
     }
@@ -36,9 +38,25 @@ exports.handler = async (event) => {
       throw new Error('Payment callback URL must use the configured staging site');
     }
 
-    // Generate unique order ID (max 50 chars)
+    // A checkout attempt snapshots the server-calculated amount, pricing policy,
+    // attendees and inventory. Reuse its UUID as the PesaPal merchant reference
+    // so fulfillment can later prove that the paid amount is the quoted amount.
+    let checkoutAttempt = null;
+    if (checkout) {
+      checkoutAttempt = await prepareAttempt({
+        amount: parsedAmount,
+        currency: requestedCurrency,
+        provider: 'PESAPAL_CARD',
+        checkout,
+      }, getAdminClient());
+      checkoutAttempt = await saveAttempt(getAdminClient(), checkoutAttempt, buyerEmail);
+      parsedAmount = Number(checkoutAttempt.amount);
+    }
+
+    // Generate unique order ID (max 50 chars). A server checkout UUID is safe
+    // to use as a merchant reference and lets settlement load the snapshot.
     const random = Math.random().toString(36).substring(2, 11);
-    const orderId = `YV-${Date.now()}-${random}`.substring(0, 50);
+    const orderId = checkoutAttempt?.id || `YV-${Date.now()}-${random}`.substring(0, 50);
 
     const notificationId = requiredEnv('PESAPAL_NOTIFICATION_ID');
 
@@ -51,7 +69,7 @@ exports.handler = async (event) => {
 
     const orderRequest = {
       id: orderId,
-      currency: 'UGX',
+      currency: checkoutAttempt?.currency || requestedCurrency || 'UGX',
       amount: parsedAmount,
       description: String(description).substring(0, 100),
       callback_url: callbackUrl,
@@ -63,7 +81,7 @@ exports.handler = async (event) => {
         phone_number: buyerPhone || '',
         first_name: firstName || '',
         last_name: lastName || '',
-        country_code: 'UG',
+        country_code: checkoutAttempt?.country_code || 'UG',
       },
     };
 
@@ -120,7 +138,7 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error('[PesaPalOrder] ❌ Error:', error.message);
     return {
-      statusCode: 500,
+      statusCode: error.statusCode || 500,
       headers,
       body: JSON.stringify({
         success: false,

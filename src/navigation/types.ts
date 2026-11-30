@@ -90,6 +90,7 @@ export type ProfileStackParamList = {
   AdminWithdrawals: undefined
   AdminPayouts: undefined
   AdminGeocode: undefined
+  AdminPricingSettings: undefined
   Settings: undefined
   HelpSupport: undefined
   Notification: undefined

@@ -25,7 +25,13 @@ async function verifyOrder(admin, event, purchase, verification) {
         plan.quantity !== purchase.quantity || !amountMatches(plan.total_amount, purchase.totalAmount)) throw invalid('Installment plan does not match this order');
     const parts = plan.installments;
     if (!Array.isArray(parts) || parts.length < 2 || parts.length > 5) throw invalid('Invalid installment schedule');
-    const schedule = installmentAmounts(plan.total_amount, parts.length, event.country_code, currency);
+    const schedule = installmentAmounts(
+      plan.total_amount,
+      parts.length,
+      event.country_code,
+      currency,
+      plan.customer_service_fee_total || 0,
+    );
     const ids = new Set();
     let principal = 0n;
     const { decimal } = require('./marketPayments');
@@ -34,7 +40,8 @@ async function verifyOrder(admin, event, purchase, verification) {
       const mobile = part.paymentMethod === 'mobile_money';
       const ref = mobile ? part.depositId : part.orderId;
       if (!ref || ids.has(ref) || part.status !== 'paid' || (index === parts.length - 1 && ref !== id)) throw invalid('Installment payments could not be reconciled');
-      if (!amountMatches(schedule[index].amount, part.amount) || !amountMatches(schedule[index].totalDue, part.totalDue)) throw invalid("Installment amount requires reconciliation");
+      if (!amountMatches(schedule[index].amount, part.amount) || !amountMatches(schedule[index].totalDue, part.totalDue) ||
+          !amountMatches(schedule[index].customerServiceFee || 0, part.customerServiceFee || 0)) throw invalid("Installment amount requires reconciliation");
       ids.add(ref);
       principal += toMinorUnits(decimal(part.amount), 2);
       const partResult = ref === id ? confirmation : await confirmPaymentVerified(part.paymentMethod, part, 1);
@@ -43,23 +50,30 @@ async function verifyOrder(admin, event, purchase, verification) {
     }
     if (principal !== toMinorUnits(decimal(plan.total_amount), 2)) throw invalid('Installment principal does not match the plan');
     const quote = await require('./checkoutAttempt').planQuote(admin, event, plan);
-    if (!amountMatches(quote.amount, plan.total_amount)) throw invalid('Installment price requires reconciliation');
+    if (!amountMatches(quote.faceAmount ?? quote.amount, plan.total_amount)) throw invalid('Installment price requires reconciliation');
+    if (!amountMatches(plan.customer_service_fee_total || 0, quote.customerServiceFee || 0) ||
+        Number(plan.commission_percent || 10) !== Number(quote.commissionPercent || 10)) {
+      throw invalid('Installment pricing requires reconciliation');
+    }
     return { ...confirmation, quote };
   }
 
   let quote;
-  if (method === 'mobile_money') {
-    const { data: attempt, error } = await admin.from('country_payment_attempts').select('*').eq('id', id).maybeSingle();
-    if (error) throw error;
-    if (attempt) {
-      if (attempt.purpose !== 'ticket' || attempt.subject_id !== purchase.fulfillmentId ||
-          attempt.event_slug !== event.slug || attempt.currency !== currency || attempt.checkout.ticketType !== purchase.ticketType ||
-          attempt.checkout.quantity !== purchase.quantity || attempt.provider !== verified.provider) throw invalid('Transaction is assigned to another order', 409);
-      quote = attempt.checkout;
-    } else if (currency !== 'UGX') throw invalid('Missing checkout reference', 409);
+  const { data: attempt, error } = await admin.from('country_payment_attempts').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (attempt) {
+    const providerMatches = method !== 'mobile_money' || attempt.provider === verified.provider;
+    if (attempt.purpose !== 'ticket' || attempt.subject_id !== purchase.fulfillmentId ||
+        attempt.event_slug !== event.slug || attempt.currency !== currency || attempt.checkout.ticketType !== purchase.ticketType ||
+        attempt.checkout.quantity !== purchase.quantity || !providerMatches) {
+      throw invalid('Transaction is assigned to another order', 409);
+    }
+    quote = attempt.checkout;
+  } else if (currency !== 'UGX') {
+    throw invalid('Missing checkout reference', 409);
   }
   quote ||= ticketQuote(event, purchase.ticketType, purchase.quantity);
-  if (!amountMatches(quote.amount, purchase.totalAmount) || !!purchase.isTableEntry !== quote.isTableEntry ||
+  if (!amountMatches(quote.faceAmount ?? quote.amount, purchase.totalAmount) || !!purchase.isTableEntry !== quote.isTableEntry ||
       (quote.isTableEntry && Number(purchase.tableSize) !== quote.tableSize)) throw invalid('Ticket prices have changed. Refresh checkout.', 409);
   checkPayment(verified, { id, currency, amount: quote.amount, method });
   return { ...confirmation, quote };

@@ -18,6 +18,7 @@ import PesaPalService from "../services/PesaPalService"
 import PawaPayService from "../services/PawaPayService"
 import SupabaseService from "../services/SupabaseService"
 import InstallmentService from "../services/InstallmentService"
+import { getCheckoutQuote, type CheckoutQuote } from "../services/CheckoutQuoteService"
 import type { InstallmentPlanType } from "../models/InstallmentPlan"
 import { INSTALLMENT_SERVICE_FEE_RATE } from "../models/InstallmentPlan"
 import * as ImagePicker from "expo-image-picker"
@@ -109,6 +110,8 @@ const TicketPurchaseScreen: React.FC = () => {
   
   // Ticket type selection state
   const [selectedTicketType, setSelectedTicketType] = useState<{ name: string; amount: string } | null>(null)
+  const [checkoutQuote, setCheckoutQuote] = useState<CheckoutQuote | null>(null)
+  const [checkoutQuoteLoading, setCheckoutQuoteLoading] = useState(false)
 
   const [showTicketTypeModal, setShowTicketTypeModal] = useState(false)
 
@@ -801,18 +804,44 @@ const TicketPurchaseScreen: React.FC = () => {
 
   const { subtotal, lateFee, total, isLatePurchase } = pricing
 
+  // The visible customer fee is always the server-calculated fee. The server
+  // repeats this calculation before accepting a payment, so this is a preview,
+  // not a browser-side pricing authority.
+  useEffect(() => {
+    const slug = event?.slug || event?.id
+    if (!slug || !selectedTicketType?.name || actualTicketCount < 1 || authoritativeConfigLoading) {
+      setCheckoutQuote(null)
+      return
+    }
+    let cancelled = false
+    setCheckoutQuoteLoading(true)
+    getCheckoutQuote(slug, selectedTicketType.name, actualTicketCount)
+      .then((quote) => { if (!cancelled) setCheckoutQuote(quote) })
+      .catch((error) => {
+        if (!cancelled) {
+          setCheckoutQuote(null)
+          console.warn("[CheckoutPricing] quote failed", error?.message || error)
+        }
+      })
+      .finally(() => { if (!cancelled) setCheckoutQuoteLoading(false) })
+    return () => { cancelled = true }
+  }, [event?.slug, event?.id, selectedTicketType?.name, actualTicketCount, authoritativeConfigLoading])
+
+  const customerServiceFeeTotal = checkoutQuote?.customerServiceFee ?? 0
+  const totalCharge = checkoutQuote?.totalCharge ?? total
+
   // Installment preview � recalculated whenever plan type or total changes
   const installmentPreview = useMemo(() => {
     if (!useInstallments || !event?.date) return []
-    return InstallmentService.previewPlan(total, installmentPlanType, event.date, event.countryCode, event.currency)
-  }, [useInstallments, installmentPlanType, total, event?.date])
+    return InstallmentService.previewPlan(total, installmentPlanType, event.date, event.countryCode, event.currency, customerServiceFeeTotal)
+  }, [useInstallments, installmentPlanType, total, event?.date, event?.countryCode, event?.currency, customerServiceFeeTotal])
 
   // pawaPay limits one deposit, not the value of a whole installment plan.
   // For Pay in Parts, the first displayed "Due today" amount is the deposit
   // being initiated now; each later installment is validated independently.
   const mobileMoneyChargeAmount = useInstallments
     ? (installmentPreview[0]?.totalDue ?? 0)
-    : total
+    : totalCharge
   const customerFee = estimateFee(mobileMoneyProvider, "DEPOSIT", mobileMoneyChargeAmount, true)
   const mobileMoneyLimitExceeded = country === "UG" && mobileMoneyChargeAmount > PAWAPAY_MOBILE_MONEY_MAX_UGX
   const mobileMoneyLimitMessage = useInstallments
@@ -897,7 +926,7 @@ const updateBuyerName = (index: number, name: string) => {
   }
 
 const handleInstallmentPurchase = async () => {
-    if (authoritativeConfigLoading) {
+    if (authoritativeConfigLoading || checkoutQuoteLoading || !checkoutQuote) {
       Alert.alert("Checking event", "Event details are still being verified. Please wait a moment and try again.")
       return
     }
@@ -925,6 +954,8 @@ const handleInstallmentPurchase = async () => {
         installmentPlanType,
         total,
         lateFee,
+        customerServiceFeeTotal,
+        checkoutQuote?.commissionPercent ?? 10,
         {
           buyerId: user?.id,
           buyerEmail: buyerEmailFinal,
@@ -1051,7 +1082,7 @@ const handleInstallmentPurchase = async () => {
   const handlePurchase = async () => {
     /* console.log("[handlePurchase] START - user:", user?.id || "visitor", "paymentMethod:", paymentMethod) */
 
-    if (authoritativeConfigLoading) {
+    if (authoritativeConfigLoading || checkoutQuoteLoading || !checkoutQuote) {
       Alert.alert("Checking event", "Event details are still being verified. Please wait a moment and try again.")
       return
     }
@@ -1101,7 +1132,7 @@ const handleInstallmentPurchase = async () => {
         
         /* console.log("?? Initiating mobile money payment via PawaPay...") */
         const depositResult = await PawaPayService.initiateDeposit(
-          total,
+          totalCharge,
           currency,
           mobileMoneyNumber,
           provider,
@@ -1130,7 +1161,7 @@ const handleInstallmentPurchase = async () => {
 
         /* console.log("?? Submitting order to PesaPal...") */
         const orderResult = await PesaPalService.submitOrder(
-          total,
+          totalCharge,
           description,
           buyerEmail,
           buyerPhone,
@@ -1138,6 +1169,8 @@ const handleInstallmentPurchase = async () => {
           buyerName,
           cardFirstName || undefined,
           cardLastName || undefined,
+          await prepareTicketAttempt(),
+          currency,
         )
 
         if (!orderResult.success || !orderResult.paymentUrl) {
@@ -1935,6 +1968,13 @@ const handleInstallmentPurchase = async () => {
           </View>
         )}
 
+        {checkoutQuote?.serviceFeeEnabled && customerServiceFeeTotal > 0 && (
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Service fee:</Text>
+            <Text style={styles.summaryValue}>{currency} {customerServiceFeeTotal.toLocaleString()}</Text>
+          </View>
+        )}
+
         {useInstallments && installmentPreview.length > 0 && (
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Due today (incl. 8% fee):</Text>
@@ -1945,8 +1985,8 @@ const handleInstallmentPurchase = async () => {
         )}
 
         <View style={[styles.summaryRow, styles.totalRow]}>
-          <Text style={styles.totalLabel}>{useInstallments ? "Ticket Total:" : "Total:"}</Text>
-          <Text style={styles.totalValue}>{currency} {total.toLocaleString()}</Text>
+          <Text style={styles.totalLabel}>{useInstallments ? "Ticket Total:" : "Total due:"}</Text>
+          <Text style={styles.totalValue}>{currency} {(useInstallments ? total : totalCharge).toLocaleString()}</Text>
         </View>
       </View>
 
@@ -1991,7 +2031,7 @@ const handleInstallmentPurchase = async () => {
         style={[
           styles.purchaseButton,
           isLargeScreen && styles.desktopPurchaseButton,
-          (!paymentMethod || loading || authoritativeConfigLoading || (!user && useInstallments) || (!user && !acceptedTerms)) && styles.purchaseButtonDisabled,
+          (!paymentMethod || loading || authoritativeConfigLoading || checkoutQuoteLoading || !checkoutQuote || (!user && useInstallments) || (!user && !acceptedTerms)) && styles.purchaseButtonDisabled,
         ]}
         onPress={() => {
           if (!user && !acceptedTerms) {
@@ -2000,7 +2040,7 @@ const handleInstallmentPurchase = async () => {
           }
           useInstallments ? handleInstallmentPurchase() : handlePurchase()
         }}
-        disabled={!paymentMethod || loading || authoritativeConfigLoading || (!user && useInstallments) || (!user && !acceptedTerms)}
+        disabled={!paymentMethod || loading || authoritativeConfigLoading || checkoutQuoteLoading || !checkoutQuote || (!user && useInstallments) || (!user && !acceptedTerms)}
         activeOpacity={0.85}
       >
         {loading ? (
@@ -2009,7 +2049,7 @@ const handleInstallmentPurchase = async () => {
           <>
             <Ionicons name="card" size={24} color="#FFFFFF" />
             <Text style={styles.purchaseButtonText}>
-              {authoritativeConfigLoading ? "Checking event…" : useInstallments ? `Reserve & Pay First Installment` : "Purchase Tickets"}
+              {authoritativeConfigLoading || checkoutQuoteLoading ? "Checking price…" : useInstallments ? `Reserve & Pay First Installment` : "Purchase Tickets"}
             </Text>
           </>
         )}

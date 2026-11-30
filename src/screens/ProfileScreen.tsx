@@ -269,6 +269,12 @@ const ProfileScreen: React.FC = () => {
     }
   };
 
+  const navigateToAdminPricingSettings = () => {
+    if (user?.userType === "admin") {
+      navigation.navigate("AdminPricingSettings");
+    }
+  };
+
   const handleUpgradeToClubOwner = async () => {
     if (!user) return;
 
@@ -520,6 +526,7 @@ const ProfileScreen: React.FC = () => {
           { icon: "return-down-back-outline", label: "Refund Requests", accent: "#F59E0B", onPress: navigateToAdminRefunds },
           { icon: "cash-outline", label: "Revenue Withdrawals", accent: COLORS.primary, onPress: navigateToAdminWithdrawals },
           { icon: "send-outline", label: "Payout Requests", accent: "#F59E0B", onPress: navigateToAdminPayouts },
+          { icon: "options-outline", label: "Platform Pricing", accent: COLORS.primary, onPress: navigateToAdminPricingSettings },
         ],
       },
       {

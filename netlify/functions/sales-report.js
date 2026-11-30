@@ -68,7 +68,7 @@ function drawPage1(doc, page, helv, helvBold, ev, summary, fees, insights, total
   const kpis = [
     ['Tickets Sold', String(summary.soldCount)],
     ['Gross Revenue', fmtUGX(summary.gross)],
-    ['Platform Commission (15%)', fmtUGX(summary.commission)],
+    ['Platform Commission', fmtUGX(summary.commission)],
     ['Net to Venue', fmtUGX(summary.venueRevenue)],
     ['Refunds', `${summary.completedRefunds}  (${fmtUGX(summary.refundAmount)})`],
     ['Payouts Made', `${summary.payoutsCount}  (${fmtUGX(summary.payoutsTotal)})`],

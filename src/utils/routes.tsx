@@ -41,6 +41,7 @@ import AdminRefundsScreen from '../screens/admin/AdminRefundsScreen';
 import AdminWithdrawalsScreen from '../screens/admin/AdminWithdrawalsScreen';
 import AdminPayoutsScreen from '../screens/admin/AdminPayoutsScreen';
 import AdminGeocodeScreen from '../screens/admin/AdminGeocodeScreen';
+import AdminPricingSettingsScreen from '../screens/admin/AdminPricingSettingsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import OrganiserDashboardScreen from '../screens/OrganiserDashboardScreen';
@@ -369,6 +370,11 @@ export const routes: RouteDefinition[] = [
   {
     path: '/profile/admin/geocode',
     component: withCompatNavigation(AdminGeocodeScreen),
+    exact: true
+  },
+  {
+    path: '/profile/admin/pricing',
+    component: withCompatNavigation(AdminPricingSettingsScreen),
     exact: true
   },
   {

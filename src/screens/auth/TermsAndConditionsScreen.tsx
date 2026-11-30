@@ -261,8 +261,9 @@ const TermsAndConditionsScreen: React.FC = () => {
             otherwise specified;
           </Text>
           <Text style={styles.paragraph}>
-            (b) A Platform commission of 15% of the total ticket price is applied to each transaction.
-            This commission is included in the price displayed to the purchaser;
+            (b) A Platform commission selected by the Company within the published 8% to 15% range is
+            applied to the ticket face price. Where enabled, a separately itemized buyer service fee is
+            added at checkout and is not part of the Organizer's ticket revenue;
           </Text>
           <Text style={styles.paragraph}>
             (c) The late fee is applied to purchases made on the event date from 7am onwards
@@ -286,7 +287,7 @@ const TermsAndConditionsScreen: React.FC = () => {
             schedules upon 30 days' notice to Users.
           </Text>
           <Text style={styles.paragraph}>
-            (g) All charges are quoted and payable in Ugandan Shillings (UGX). Unless required by
+            (g) All charges are quoted and payable in the currency displayed for the Event. Unless required by
             applicable law, no statutory right to withdraw from or cancel a Ticket purchase after payment
             ("cooling-off" right) applies to purchases made through the Platform, and any such statutory
             right, where it applies, will be honored to the extent required by law.
@@ -557,16 +558,17 @@ const TermsAndConditionsScreen: React.FC = () => {
             9.1 Platform Commission:
           </Text>
           <Text style={styles.paragraph}>
-            (a) The Company charges a Platform commission of 15% on all Ticket sales processed through
-            the Platform;
+            (a) The Company charges a Platform commission selected within the published 8% to 15% range
+            on Ticket sales processed through the Platform;
           </Text>
           <Text style={styles.paragraph}>
-            (b) The commission is calculated as 15% of the total Ticket price paid by the purchaser,
-            including any late fees, before gateway transaction fees;
+            (b) The commission is calculated from the ticket face price and any late fees, before gateway
+            transaction fees. A separately itemized buyer service fee is retained by the Company and is not
+            included in the Organizer payout calculation;
           </Text>
           <Text style={styles.paragraph}>
-            (c) The remaining 85% of the Ticket price, less gateway transaction fees charged by the
-            payment processor, constitutes the venue revenue payable to the Organizer;
+            (c) The remaining ticket revenue after the commission, less gateway transaction fees charged by
+            the payment processor, constitutes the venue revenue payable to the Organizer;
           </Text>
           <Text style={styles.paragraph}>
             (d) The Company reserves the right to modify the commission rate upon 30 days' written notice
@@ -600,7 +602,7 @@ const TermsAndConditionsScreen: React.FC = () => {
           </Text>
           <Text style={styles.paragraph}>
             (f) The net payout amount received by the Organizer is calculated as:
-              Total Venue Revenue (85% of gross sales after commission)
+              Total Venue Revenue (gross ticket revenue after the applicable commission)
               - Gateway Transaction Fees
               - Payout Processing Fee (1% + tiered flat fee)
               = Net Payout Amount;
@@ -725,7 +727,7 @@ const TermsAndConditionsScreen: React.FC = () => {
             cancellation from the Organizer;
           </Text>
           <Text style={styles.paragraph}>
-            (c) The Company's 15% Platform commission will also be refunded in the event of Organizer-initiated
+            (c) The Platform commission applicable to the original ticket sale will also be refunded in the event of Organizer-initiated
             cancellations;
           </Text>
           <Text style={styles.paragraph}>

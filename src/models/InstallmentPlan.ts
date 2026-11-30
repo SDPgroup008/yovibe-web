@@ -2,6 +2,7 @@ export interface Installment {
   index: number
   amount: number          // base installment amount (before service fee)
   serviceFee: number      // 8% of amount
+  customerServiceFee?: number // one-time checkout service fee, apportioned over payments
   totalDue: number        // amount + serviceFee (what buyer actually pays)
   dueDate: Date
   status: "pending" | "paid" | "failed"
@@ -44,6 +45,8 @@ export interface InstallmentPlan {
   baseTotal: number          // ticket price × qty, before late fee
   lateFee: number
   totalAmount: number        // baseTotal + lateFee (no service fees — those are per installment)
+  customerServiceFeeTotal?: number
+  commissionPercent?: number
   installments: Installment[]
   installmentsPaid: number
   amountPaid: number         // sum of base amounts paid (excluding service fees)
@@ -56,7 +59,7 @@ export interface InstallmentPlan {
 }
 
 export const INSTALLMENT_SERVICE_FEE_RATE = 0.08  // 8% per installment
-export const YOVIBE_COMMISSION_RATE = 0.15         // 15% per installment
+export const YOVIBE_COMMISSION_RATE = 0.10         // default; server snapshots the configured rate
 
 export type InstallmentPlanType = "2" | "3" | "4" | "5"
 

@@ -174,7 +174,10 @@ async function processOne(admin, f) {
     ? payload.buyerNames
     : (f.attendee_names && f.attendee_names.length ? f.attendee_names : [f.buyer_name || 'Attendee']);
   const qty = Math.max(1, Math.floor(Number((payload && payload.quantity) || f.quantity) || 1));
-  const total = Number(f.amount);
+  const total = Number(confirmation.quote?.faceAmount ?? f.amount);
+  const customerServiceFeeTotal = Number(payload?.customerServiceFee ?? confirmation.quote?.customerServiceFee ?? 0);
+  const chargedTotal = Number(payload?.totalCharge ?? confirmation.quote?.amount ?? (total + customerServiceFeeTotal));
+  const commissionRate = Number(payload?.commissionRate ?? confirmation.quote?.commissionRate ?? 0.10);
   const method = f.pawapay_deposit_id ? 'mobile_money' : ((payload && payload.payment && payload.payment.method) || 'credit_card');
   const sharedPaymentId = f.payment_id || (payload && payload.paymentId);
   const isTableEntry = !!(payload && payload.isTableEntry);
@@ -189,7 +192,7 @@ async function processOne(admin, f) {
   const scale = priceScale(event.country_code || 'UG', event.currency || 'UGX');
   const subtotal = verifiedFeePrice == null ? total : verifiedFeePrice * qty / (tableSize || 1);
   const provider = confirmation.verificationResult?.provider || payload?.payment?.provider;
-  const feeEstimate = method === 'mobile_money' ? estimateFee(provider, 'DEPOSIT', total) : null;
+  const feeEstimate = method === 'mobile_money' ? estimateFee(provider, 'DEPOSIT', chargedTotal) : null;
 
   // Crash recovery for the narrow window after the ticket RPC commits but
   // before ticket_ids is written to the fulfillment row.
@@ -233,6 +236,8 @@ async function processOne(admin, f) {
         || (payload && payload.buyerEmails && payload.buyerEmails[i])
         || (payload && payload.payerEmail) || f.buyer_email,
       totalAmount: ticketShare(total, qty, i, scale),
+      customerServiceFee: ticketShare(customerServiceFeeTotal, qty, i, scale),
+      commissionRate,
       unitPrice: ticketShare(subtotal, qty, i, scale),
       lateFeePercent: payload && payload.lateFeePercent,
       isTableEntry,

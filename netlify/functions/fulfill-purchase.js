@@ -187,6 +187,9 @@ exports.handler = async (event) => {
       ticketType: ticketType || (event.entry_fees && event.entry_fees[0] ? event.entry_fees[0].name : 'Standard'),
       quantity: qty,
       totalAmount: total,
+      customerServiceFee: Number(recorded.customerServiceFee || 0),
+      totalCharge: Number(recorded.amount || total),
+      commissionRate: Number(recorded.commissionRate || 0.10),
       unitPrice,
       lateFeePercent,
       unitPriceAtCheckout: Number(unitPrice),
@@ -225,7 +228,9 @@ exports.handler = async (event) => {
       event_name: event.name,
       ticket_type: claimPayload.ticketType,
       quantity: qty,
-      amount: total,
+      // `amount` remains the ticket face price for legacy fulfilment and
+      // payout flows. Buyer-only service fees are carried in the snapshot.
+      amount: Number(recorded.faceAmount ?? total),
       status: 'fulfilling',
       ticket_ids: [],
       attempt_count: 0,

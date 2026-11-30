@@ -3,18 +3,39 @@ function priceScale(country, currency) {
   return ['UGX', 'RWF', 'XOF', 'KES'].includes(currency) || ['CM', 'CG'].includes(country) ? 1 : 100;
 }
 
-function installmentAmounts(total, count, country = 'UG', currency = 'UGX') {
+function distributeUnits(totalUnits, bases, totalBaseUnits) {
+  let assigned = 0n;
+  return bases.map((base, index) => {
+    if (index === bases.length - 1) return totalUnits - assigned;
+    const share = totalBaseUnits > 0n ? (totalUnits * base) / totalBaseUnits : 0n;
+    assigned += share;
+    return share;
+  });
+}
+
+function installmentAmounts(total, count, country = 'UG', currency = 'UGX', customerServiceFeeTotal = 0) {
   const scale = priceScale(country, currency);
   const units = Math.round(Number(total) * scale);
+  const customerFeeUnits = Math.round(Number(customerServiceFeeTotal) * scale);
   if (!Number.isSafeInteger(units) || units < 0 || ![2, 3, 4, 5].includes(count)) {
     throw new Error('Invalid installment schedule');
   }
+  if (!Number.isSafeInteger(customerFeeUnits) || customerFeeUnits < 0) throw new Error('Invalid customer service fee');
   const first = Math.round(units * (count === 2 ? 0.5 : 0.4));
   const regular = Math.floor((units - first) / (count - 1));
-  return Array.from({ length: count }, (_, index) => {
-    const base = index === 0 ? first : index === count - 1 ? units - first - regular * (count - 2) : regular;
+  const baseUnits = Array.from({ length: count }, (_, index) => BigInt(index === 0 ? first : index === count - 1 ? units - first - regular * (count - 2) : regular));
+  const serviceUnits = distributeUnits(BigInt(customerFeeUnits), baseUnits, BigInt(units));
+  return baseUnits.map((baseUnitsForPart, index) => {
+    const base = Number(baseUnitsForPart);
     const fee = Math.round(base * 8 / 100);
-    return { amount: base / scale, serviceFee: fee / scale, totalDue: (base + fee) / scale };
+    const customerServiceFee = Number(serviceUnits[index]);
+    return {
+      amount: base / scale,
+      // Existing 8% Pay-in-Parts charge. Kept for backward-compatible plans.
+      serviceFee: fee / scale,
+      customerServiceFee: customerServiceFee / scale,
+      totalDue: (base + fee + customerServiceFee) / scale,
+    };
   });
 }
 

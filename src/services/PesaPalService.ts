@@ -8,7 +8,8 @@ const generateOrderId = (): string => {
 }
 
 export class PesaPalService {
-  private static APP_COMMISSION_RATE = 0.15 // 15%
+  // Browser fallback only; finalized tickets use the server-snapshotted rate.
+  private static APP_COMMISSION_RATE = 0.10
   private static LATE_FEE_PERCENTAGE = 0 // 0% default (configurable per event)
 
 
@@ -79,6 +80,8 @@ export class PesaPalService {
     buyerName?: string,
     buyerFirstName?: string,
     buyerLastName?: string,
+    checkout?: Record<string, unknown>,
+    currency = "UGX",
   ): Promise<{ iframeUrl: string; orderId: string; merchantReference: string; trackingId?: string }> {
     /* console.log("========================================") */
     /* console.log("💳 PESAPAL CHECKOUT INITIALIZATION (Netlify Functions)") */
@@ -111,6 +114,8 @@ export class PesaPalService {
           buyerName,
           buyerFirstName,
           buyerLastName,
+          checkout,
+          currency,
         }),
       })
 
@@ -262,6 +267,8 @@ export class PesaPalService {
     buyerName?: string,
     buyerFirstName?: string,
     buyerLastName?: string,
+    checkout?: Record<string, unknown>,
+    currency = "UGX",
   ): Promise<{ success: boolean; paymentUrl?: string; orderId?: string; trackingId?: string; error?: string }> {
     /* console.log("========================================") */
     /* console.log("📝 PESAPAL ORDER SUBMISSION") */
@@ -274,7 +281,7 @@ export class PesaPalService {
     /* console.log("   - Name:", buyerName || "Not provided") */
 
     try {
-      const checkout = await this.initializeCheckout(
+      const initialized = await this.initializeCheckout(
         amount,
         description,
         callbackUrl,
@@ -283,6 +290,8 @@ export class PesaPalService {
         buyerName,
         buyerFirstName,
         buyerLastName,
+        checkout,
+        currency,
       )
 
       /* console.log("✅ Order submitted successfully!") */
@@ -292,9 +301,9 @@ export class PesaPalService {
 
       return {
         success: true,
-        paymentUrl: checkout.iframeUrl,
-        orderId: checkout.orderId,
-        trackingId: checkout.trackingId,
+        paymentUrl: initialized.iframeUrl,
+        orderId: initialized.orderId,
+        trackingId: initialized.trackingId,
       }
     } catch (error) {
       console.error("❌ Error submitting order:", error)
