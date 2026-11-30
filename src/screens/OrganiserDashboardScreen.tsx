@@ -3,6 +3,8 @@ import { estimateFee } from "../../netlify/shared/mobileMoneyFees"
 import { useMobileMoneyOptions } from "../hooks/useMobileMoneyOptions"
 "use client"
 
+import EventPricingSettings from "../components/EventPricingSettings"
+
 import type React from "react"
 import { useState, useEffect, useCallback } from "react"
 import {
@@ -1974,6 +1976,10 @@ const OrganiserDashboardScreen: React.FC = () => {
                 </View>}
               </View>
             )}
+
+            <View style={styles.dashboardSection}>
+              <EventPricingSettings eventId={eventId} />
+            </View>
 
             {/* Per-event payout policy — administrators only */}
             <View style={styles.dashboardSection}>

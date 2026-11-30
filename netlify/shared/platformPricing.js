@@ -23,7 +23,12 @@ function normaliseSettings(row) {
   };
 }
 
-async function loadPlatformPricing(admin) {
+async function loadPlatformPricing(admin, eventSlug) {
+  if (eventSlug) {
+    const { data, error } = await admin.from('event_platform_pricing').select('*').eq('event_slug', eventSlug).maybeSingle();
+    if (error) throw error;
+    if (data) return normaliseSettings(data);
+  }
   const { data, error } = await admin.from('platform_pricing_settings')
     .select('commission_percent,service_fee_enabled,uganda_service_fee_mode,service_fee_percent')
     .eq('id', 'default').maybeSingle();

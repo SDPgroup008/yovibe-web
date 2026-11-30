@@ -17,7 +17,7 @@ exports.handler = async (event) => {
       .eq('slug', eventSlug).eq('is_deleted', false).maybeSingle();
     if (error) throw error;
     if (!eventRow || eventRow.event_status === 'cancelled') throw invalid('Event unavailable', 404);
-    const settings = await loadPlatformPricing(admin);
+    const settings = await loadPlatformPricing(admin, eventRow.slug);
     const quote = priceTicketQuote(ticketQuote(eventRow, ticketType, quantity), eventRow, quantity, settings);
     return json(200, {
       currency: eventRow.currency || 'UGX',

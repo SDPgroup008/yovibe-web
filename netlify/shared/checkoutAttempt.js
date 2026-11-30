@@ -20,7 +20,7 @@ async function prepareAttempt(body, admin = getAdminClient()) {
       ticketQuote(event, context.ticketType, context.quantity),
       event,
       context.quantity,
-      await loadPlatformPricing(admin),
+      await loadPlatformPricing(admin, event.slug),
     );
     if (!Array.isArray(context.buyerNames) || context.buyerNames.length !== context.quantity ||
         !Array.isArray(context.deliveryEmails) || context.deliveryEmails.length !== context.quantity) throw invalid('Attendee details are incomplete');
@@ -110,7 +110,7 @@ async function planQuote(admin, event, plan) {
     ticketQuote(event, plan.ticket_type, plan.quantity, new Date(plan.created_at)),
     event,
     plan.quantity,
-    await loadPlatformPricing(admin),
+    await loadPlatformPricing(admin, event.slug),
   );
 }
 
