@@ -19,7 +19,14 @@ function prepareFfmpegWebAssets() {
     if (!fs.existsSync(source)) {
       throw new Error(`Missing FFmpeg web asset: ${source}. Run npm install before starting or building the web app.`);
     }
-    fs.copyFileSync(source, destination);
+    if (asset.name === "ffmpeg-core.js") {
+      // The upstream UMD bundle contains whitespace-only lines. Normalize
+      // those lines so web builds do not reintroduce git diff --check errors.
+      const sourceText = fs.readFileSync(source, "utf8");
+      fs.writeFileSync(destination, sourceText.replace(/^[\t ]+$/gm, ""), "utf8");
+    } else {
+      fs.copyFileSync(source, destination);
+    }
   }
 }
 
