@@ -37,7 +37,16 @@ async function accessToken(createGuest = true): Promise<string> {
   if (existing.data.session?.access_token) return existing.data.session.access_token
   if (!createGuest) throw new Error("No guest session")
   const guest = await guestClient.auth.signInAnonymously()
-  if (guest.error || !guest.data.session) throw new Error("Guest publishing is unavailable. Please try again or sign in.")
+  if (guest.error) {
+    const code = guest.error.code || ""
+    if (code === "anonymous_provider_disabled" || code === "signup_disabled") throw new Error("Guest publishing is not enabled for this app yet. Please sign in or contact support.")
+    if (code === "captcha_failed") throw new Error("Guest verification failed. Please sign in or contact support.")
+    if (guest.error.status === 429 || code.includes("rate_limit")) throw new Error("Too many guest sign-in attempts. Please wait and try again.")
+    // Error codes are safe diagnostic metadata; do not expose tokens or media.
+    console.warn("[VibeGuestAuth] Anonymous sign-in failed", { code: code || "unknown", status: guest.error.status })
+    throw new Error("Could not start a guest session. Please try again or sign in.")
+  }
+  if (!guest.data.session) throw new Error("Could not start a guest session. Please try again or sign in.")
   return guest.data.session.access_token
 }
 
