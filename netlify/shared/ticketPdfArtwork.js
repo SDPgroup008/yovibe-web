@@ -56,12 +56,35 @@ async function readR2Image(kind, key) {
 function publicR2KeyFromUrl(value) {
   try {
     const url = new URL(value);
-    const configured = new URL(getR2Config('public').publicUrl);
-    if (url.origin !== configured.origin) return null;
-    const basePath = configured.pathname.replace(/\/$/, '');
-    const path = decodeURIComponent(url.pathname);
-    if (basePath && !path.startsWith(`${basePath}/`)) return null;
-    return safeAssetKey(path.slice(basePath.length));
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+
+    // Event posters may use the public R2 custom domain (for example,
+    // media.yovibe.net), while the function's R2_PUBLIC_URL can be the bucket's
+    // r2.dev URL. Trust only URLs explicitly configured for this deployment;
+    // resolve the matching path to its R2 object key and fetch it with the
+    // server-side R2 client below.
+    const configuredUrls = [
+      getR2Config('public').publicUrl,
+      process.env.EXPO_PUBLIC_R2_PUBLIC_URL,
+      process.env.NEXT_PUBLIC_R2_PUBLIC_URL,
+    ].filter(Boolean);
+
+    for (const configuredValue of new Set(configuredUrls)) {
+      let configured;
+      try {
+        configured = new URL(configuredValue);
+      } catch {
+        continue;
+      }
+      if (configured.protocol !== 'https:' || configured.origin !== url.origin) continue;
+
+      const basePath = decodeURIComponent(configured.pathname).replace(/\/$/, '');
+      const path = decodeURIComponent(url.pathname);
+      if (basePath && path !== basePath && !path.startsWith(`${basePath}/`)) continue;
+      const key = safeAssetKey(path.slice(basePath.length));
+      if (key) return key;
+    }
+    return null;
   } catch {
     return null;
   }

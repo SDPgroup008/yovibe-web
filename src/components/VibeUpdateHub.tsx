@@ -250,7 +250,10 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const unseenVenueCount = useMemo(() => viewableCards.filter((card) => card.updates.some((update) => !seen[update.id])).length, [seen, viewableCards])
   const canPublish = Boolean(user && (user.userType === "club_owner" || isAdmin))
   const shouldShowHub = canPublish || viewableCards.length > 0
-  const panelHeight = barHeight * 2 + 3
+  // The compact iPhone home-screen navbar can otherwise leave less room than
+  // the header, poster ring and venue label need. Keep the panel anchored to
+  // the navbar while growing upward to fit the complete card.
+  const panelHeight = Math.max(barHeight * 2 + 3, 110)
   const panelWidth = width
   const desktopPanelWidth = 213
   const desktopComposerWidth = Math.min(width - 64, 620)
@@ -499,7 +502,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
     <View pointerEvents="box-none" style={[rootStyle, !shouldShowHub && styles.desktopHidden]}>
       {panelMounted && <Animated.View style={[styles.panel, panelPosition, { transform: panelTransform }]}>
         <View style={styles.panelHeader}><View style={styles.panelTitleRow}><Animated.View style={{ opacity: titleOpacity, transform: titleVTransform }}><TouchableOpacity onPress={closePanel} accessibilityLabel="Close Vibe Pulse" style={styles.titleV}><PulseGlyph active={unseenVenueCount > 0} iconSize={13} upright /></TouchableOpacity></Animated.View><Animated.Text style={[styles.panelTitle, { opacity: titleOpacity }]}>ibe Pulse</Animated.Text></View></View>
-        {loading ? <ActivityIndicator color="#53E4FF" style={{ flex: 1 }} /> : <ScrollView style={{ flex: 1 }} horizontal={placement === "mobile"} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={placement === "desktop"} contentContainerStyle={placement === "desktop" ? styles.desktopVenueRail : styles.venueRail}>
+        {loading ? <ActivityIndicator color="#53E4FF" style={{ flex: 1 }} /> : <ScrollView style={{ flex: 1 }} horizontal={placement === "mobile"} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={placement === "desktop"} contentContainerStyle={placement === "desktop" ? styles.desktopVenueRail : [styles.venueRail, styles.mobileVenueRailSpacing]}>
           {cards.map((card) => <TouchableOpacity key={card.venueSlug} style={[styles.venueCard, placement === "desktop" && styles.desktopVenueCard]} onPress={() => handleVenuePress(card)}><View style={styles.posterFrame}><UpdateRing count={card.updates.length} unseen={card.updates.some((update) => !seen[update.id])} />{card.posterUrl ? <Image source={{ uri: card.posterUrl }} style={styles.venuePoster} /> : <View style={[styles.venuePoster, styles.posterFallback]}><Ionicons name="business" color="#B7C8FF" size={22} /></View>}{(isAdmin || ownVenue(card)) && <TouchableOpacity style={styles.addBadge} onPressIn={() => { plusPressVenueRef.current = card.venueSlug }} onPress={(event) => { event.stopPropagation?.(); openMediaOptions(card) }} accessibilityLabel={`Add Vibe Update for ${card.venueName}`}><Ionicons name="add" size={14} color="#07111F" /></TouchableOpacity>}</View><Text style={[styles.venueName, placement === "desktop" && styles.desktopVenueName]} numberOfLines={1}>{card.venueName}</Text></TouchableOpacity>)}
           {isAdmin && <TouchableOpacity style={[styles.venueCard, placement === "desktop" && styles.desktopVenueCard]} onPress={openAdminMediaOptions}><View style={[styles.posterFrame, styles.adminAdd]}><Ionicons name="add" size={30} color="#5AE7FF" /></View><Text style={[styles.venueName, placement === "desktop" && styles.desktopVenueName]}>Add update</Text></TouchableOpacity>}
           {!cards.length && <View style={styles.emptyRail}><Ionicons name="pulse-outline" size={21} color="#6B7C98" /><Text style={styles.emptyRailText}>No live venue updates yet</Text></View>}
@@ -565,6 +568,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
 
 const styles = StyleSheet.create({
   desktopHidden: { display: "none" },
+  mobileVenueRailSpacing: { paddingVertical: 1 },
   panelBackdrop: { top: 0, right: 0, bottom: 0, left: 0, zIndex: 998, backgroundColor: "transparent" },
   trigger: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }, chevronLine: { height: 3, position: "absolute", borderRadius: 1.5, shadowOpacity: 0.45, shadowRadius: 2, elevation: 3 },
   panel: { position: "absolute", backgroundColor: "rgba(10, 18, 36, 0.97)", borderWidth: 1, borderColor: "rgba(89, 224, 255, 0.55)", borderRadius: 0, shadowColor: "#4BD8FF", shadowOpacity: 0.25, shadowRadius: 20, elevation: 20, overflow: "hidden" }, panelHeader: { height: 30, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderBottomWidth: 1, borderBottomColor: "rgba(167, 103, 255, 0.22)" }, panelTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "center" }, titleV: { width: 28, height: 18, alignItems: "center", justifyContent: "center", marginRight: 3 }, panelTitle: { color: "#E8F8FF", fontSize: 13, letterSpacing: 1.5, fontWeight: "900", textTransform: "uppercase" },
