@@ -42,7 +42,11 @@ async function accessToken(createGuest = true): Promise<string> {
     if (code === "anonymous_provider_disabled" || code === "signup_disabled") throw new Error("Guest publishing is not enabled for this app yet. Please sign in or contact support.")
     if (code === "captcha_failed") throw new Error("Guest verification failed. Please sign in or contact support.")
     if (guest.error.status === 429 || code.includes("rate_limit")) throw new Error("Too many guest sign-in attempts. Please wait and try again.")
-    if (guest.error.name === "AuthRetryableFetchError" || guest.error.status === 0) throw new Error("Could not reach guest sign-in. Check your connection and try again. (AUTH_NETWORK)")
+    if (guest.error.name === "AuthRetryableFetchError" || guest.error.status === 0) {
+      const status = guest.error.status
+      if (typeof status === "number" && status >= 500 && status <= 599) throw new Error(`Guest sign-in is temporarily unavailable. Please try again later. (AUTH_SERVER_${status})`)
+      throw new Error("Could not connect to guest sign-in. Check your connection and try again. (AUTH_FETCH_FAILED)")
+    }
     // Error codes are safe diagnostic metadata; do not expose tokens or media.
     console.warn("[VibeGuestAuth] Anonymous sign-in failed", { code: code || "unknown", status: guest.error.status })
     const safeCode = /^[a-z0-9_]{1,64}$/i.test(code) ? code : "unknown"
