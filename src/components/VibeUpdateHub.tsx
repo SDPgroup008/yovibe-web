@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons"
 import { useNavigation as useUrlNavigation } from "../utils/URLRouter"
 import { useAuth } from "../contexts/AuthContext"
 import { useCountry } from "../contexts/CountryContext"
+import { useIphoneStandalone } from "../utils/useIphoneStandalone"
 import SupabaseService from "../services/SupabaseService"
 import VibeUpdateService from "../services/VibeUpdateService"
 import { prepareVibeVideoClip, selectVibeMedia, type PreparedVibeMedia, type VibeMediaSource, type VibeVideoTrimCandidate } from "../services/VibeMediaPicker"
@@ -196,6 +197,7 @@ function PendingMediaSurface({ pending }: { pending: PendingVibePublish }) {
 export default function VibeUpdateHub({ placement, iconSize, barHeight }: { placement: Placement; iconSize: number; barHeight: number }) {
   const { user } = useAuth()
   const { country } = useCountry()
+  const iphoneStandalone = useIphoneStandalone()
   const navigation = useUrlNavigation()
   const { width, height } = useWindowDimensions()
   const [visualViewportHeight, setVisualViewportHeight] = useState(() => typeof window !== "undefined" ? window.visualViewport?.height || window.innerHeight : height)
@@ -213,6 +215,10 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const [seen, setSeen] = useState<Record<string, number>>({})
   const [viewer, setViewer] = useState<ViewerPosition>(null)
   const [paused, setPaused] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const deleteInFlight = useRef(false)
   const [muted, setMuted] = useState(false)
   const [soundBlocked, setSoundBlocked] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -267,6 +273,11 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   // the navbar while growing upward to fit the complete card.
   const panelHeight = Math.max(barHeight * 2 + 3, 110)
   const panelWidth = width
+  // Keep the viewer controls below the iPhone status-bar / Dynamic Island
+  // safe area without changing their position in browsers or on desktop.
+  const standaloneProgressTop = iphoneStandalone ? { top: "max(env(safe-area-inset-top, 0px), 16px)" as any } : null
+  const standaloneHeaderTop = iphoneStandalone ? { top: "calc(max(env(safe-area-inset-top, 0px), 16px) + 18px)" as any } : null
+  const standaloneSoundTop = iphoneStandalone ? { top: "calc(max(env(safe-area-inset-top, 0px), 16px) + 94px)" as any } : null
   const desktopPanelWidth = 213
   const desktopComposerWidth = Math.min(width - 64, 620)
   const desktopSourcePickerWidth = Math.min(width - 64, 460)
@@ -328,12 +339,12 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   }, [current, seen])
   useEffect(() => { if (current) void markCurrentSeen() }, [current, markCurrentSeen])
   const next = useCallback(() => setViewer((position) => {
-    if (!position) return position
+    if (!position || deleteTarget) return position
     const venue = viewableCards[position.venueIndex]
     if (position.updateIndex + 1 < venue.updates.length) return { ...position, updateIndex: position.updateIndex + 1 }
     if (position.venueIndex + 1 < viewableCards.length) return { venueIndex: position.venueIndex + 1, updateIndex: 0 }
     return null
-  }), [viewableCards])
+  }), [viewableCards, deleteTarget])
   const previous = useCallback(() => setViewer((position) => {
     if (!position) return position
     if (position.updateIndex > 0) return { ...position, updateIndex: position.updateIndex - 1 }
@@ -525,7 +536,25 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const openVenueSelection = () => { setVenueSearch(""); setRequestVenueOpen(false); setComposerVenue({ venueSlug: "", venueName: "Select a venue", ownerId: "", updates: [] }); setSourceVenue(null); setMediaError(null); setComposerMediaState("idle"); setSourcePickerOpen(false) }
   const deleteCurrent = () => {
     if (!current || (!isAdmin && !(authorAuthId && current.update.authorAuthId === authorAuthId) && (!user || current.update.authorId !== user.id) && !ownVenue(current.venue))) return
-    Alert.alert("Delete Vibe Update?", "This will immediately remove it from the Vibe Update feed.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: async () => { try { await VibeUpdateService.delete(current.update.id); setViewer(null); await load() } catch (error: any) { Alert.alert("Could not delete", error?.message || "Please try again.") } } }])
+    setPaused(true)
+    setDeleteError(null)
+    setDeleteTarget(current.update.id)
+  }
+  const cancelDelete = () => { if (!deleting) { setDeleteTarget(null); setDeleteError(null); setPaused(false) } }
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteInFlight.current) return
+    deleteInFlight.current = true
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await VibeUpdateService.delete(deleteTarget)
+      setDeleteTarget(null)
+      setViewer(null)
+      setPaused(false)
+      await load()
+    } catch (error: any) {
+      setDeleteError(error?.message || "Could not delete this update. Please try again.")
+    } finally { deleteInFlight.current = false; setDeleting(false) }
   }
 
   const rootStyle = placement === "mobile" ? { position: "absolute" as const, zIndex: 999, left: "50%" as const, top: -iconSize - 1, width: iconSize * 2, height: iconSize, transform: [{ translateX: -iconSize }] } : { position: "absolute" as const, zIndex: 999, left: "100%" as const, top: 24, marginLeft: -iconSize / 2, width: iconSize * 2, height: iconSize }
@@ -554,14 +583,14 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
       <Animated.View pointerEvents={panelMounted ? "none" : "auto"} style={{ opacity: triggerOpacity }}><TouchableOpacity style={styles.trigger} onPress={openPanel} accessibilityLabel="Open Vibe Pulse"><PulseGlyph active={unseenVenueCount > 0} iconSize={iconSize} direction={placement === "desktop" ? "right" : "down"} /></TouchableOpacity></Animated.View>
     </View>
 
-    <Modal visible={Boolean(viewer && current)} animationType="fade" transparent={false} onRequestClose={() => setViewer(null)}>
+    <Modal visible={Boolean(viewer && current)} animationType="fade" transparent={false} onRequestClose={() => { if (deleteTarget) cancelDelete(); else setViewer(null) }}>
       {current && <View style={styles.viewer}>
         <Pressable style={styles.mediaPress} onPressIn={() => setPaused(true)} onPressOut={() => setPaused(false)}><MediaSurface update={current.update} muted={muted} videoRef={videoRef} onEnded={next} /></Pressable>
         <View style={styles.viewerShade} pointerEvents="none" />
         <View style={styles.viewerZones}><Pressable style={styles.zone} onPress={previous} onPressIn={() => setPaused(true)} onPressOut={() => setPaused(false)} /><Pressable style={styles.zone} onPress={next} onPressIn={() => setPaused(true)} onPressOut={() => setPaused(false)} /></View>
-        <View style={styles.progressRow}>{current.venue.updates.map((update, index) => <View key={update.id} style={[styles.progressSegment, index < (viewer?.updateIndex || 0) && styles.progressDone, index === (viewer?.updateIndex || 0) && styles.progressActive]} />)}</View>
-        <View style={styles.viewerHeader}><View style={styles.viewerIdentity}>{current.venue.posterUrl && <Image source={{ uri: current.venue.posterUrl }} style={styles.viewerAvatar} />}<View><Text style={styles.viewerVenue}>{current.venue.venueName}</Text><Text style={styles.viewerMeta}>{current.update.createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text></View></View><View style={styles.viewerActions}>{current.update.mediaType === "video" && <TouchableOpacity accessibilityLabel={muted ? "Turn on sound" : "Mute sound"} onPress={() => { const nextMuted = !muted; if (videoRef.current) { videoRef.current.muted = nextMuted; if (!paused) void videoRef.current.play().catch(() => undefined) } setMuted(nextMuted); setSoundBlocked(false) }}><Ionicons name={muted ? "volume-mute-outline" : "volume-high-outline"} size={21} color="#FFF" /></TouchableOpacity>}{(isAdmin || (authorAuthId && current.update.authorAuthId === authorAuthId) || (user && current.update.authorId === user.id) || ownVenue(current.venue)) && <TouchableOpacity onPress={deleteCurrent}><Ionicons name="trash-outline" size={21} color="#FFF" /></TouchableOpacity>}<TouchableOpacity onPress={() => setViewer(null)}><Ionicons name="close" size={26} color="#FFF" /></TouchableOpacity></View></View>
-        {soundBlocked && current.update.mediaType === "video" && <TouchableOpacity onPress={() => { if (videoRef.current) { videoRef.current.muted = false; void videoRef.current.play().catch(() => undefined) } setMuted(false); setSoundBlocked(false) }} style={styles.soundHint}><Text style={styles.soundHintText}>Tap to turn on sound</Text></TouchableOpacity>}
+        <View style={[styles.progressRow, standaloneProgressTop]}>{current.venue.updates.map((update, index) => <View key={update.id} style={[styles.progressSegment, index < (viewer?.updateIndex || 0) && styles.progressDone, index === (viewer?.updateIndex || 0) && styles.progressActive]} />)}</View>
+        <View style={[styles.viewerHeader, standaloneHeaderTop]}><View style={styles.viewerIdentity}>{current.venue.posterUrl && <Image source={{ uri: current.venue.posterUrl }} style={styles.viewerAvatar} />}<View><Text style={styles.viewerVenue}>{current.venue.venueName}</Text><Text style={styles.viewerMeta}>{current.update.createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text></View></View><View style={styles.viewerActions}>{current.update.mediaType === "video" && <TouchableOpacity accessibilityLabel={muted ? "Turn on sound" : "Mute sound"} onPress={() => { const nextMuted = !muted; if (videoRef.current) { videoRef.current.muted = nextMuted; if (!paused) void videoRef.current.play().catch(() => undefined) } setMuted(nextMuted); setSoundBlocked(false) }}><Ionicons name={muted ? "volume-mute-outline" : "volume-high-outline"} size={21} color="#FFF" /></TouchableOpacity>}{(isAdmin || (authorAuthId && current.update.authorAuthId === authorAuthId) || (user && current.update.authorId === user.id) || ownVenue(current.venue)) && <TouchableOpacity onPress={deleteCurrent}><Ionicons name="trash-outline" size={21} color="#FFF" /></TouchableOpacity>}<TouchableOpacity onPress={() => setViewer(null)}><Ionicons name="close" size={26} color="#FFF" /></TouchableOpacity></View></View>
+        {soundBlocked && current.update.mediaType === "video" && <TouchableOpacity onPress={() => { if (videoRef.current) { videoRef.current.muted = false; void videoRef.current.play().catch(() => undefined) } setMuted(false); setSoundBlocked(false) }} style={[styles.soundHint, standaloneSoundTop]}><Text style={styles.soundHintText}>Tap to turn on sound</Text></TouchableOpacity>}
         <View style={styles.viewerFooter}>
           {current.update.caption ? <View style={styles.captionShell}><Text style={styles.caption}>{current.update.caption}</Text></View> : null}
           <View style={styles.viewerVenueActions}>
@@ -570,11 +599,22 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
             {(isAdmin || (authorAuthId && current.update.authorAuthId === authorAuthId) || (user && current.update.authorId === user.id)) && <View style={styles.viewerViews}><Ionicons name="eye-outline" size={15} color="#A8B7D3" /><Text style={styles.viewerViewsText}>{current.update.viewsCount.toLocaleString()} {current.update.viewsCount === 1 ? "view" : "views"}</Text></View>}
           </View>
         </View>
+        {deleteTarget && <View style={styles.deleteOverlay} accessibilityViewIsModal>
+          <View style={styles.deleteDialog}>
+            <Text style={styles.deleteTitle}>Delete Vibe Update?</Text>
+            <Text style={styles.deleteDescription}>This will remove the update from the Vibe Pulse feed.</Text>
+            {deleteError && <Text accessibilityRole="alert" style={styles.deleteError}>{deleteError}</Text>}
+            <View style={styles.deleteActions}>
+              <TouchableOpacity accessibilityRole="button" disabled={deleting} style={styles.deleteCancel} onPress={cancelDelete}><Text style={styles.deleteCancelText}>Cancel</Text></TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirm delete Vibe Update" disabled={deleting} style={[styles.deleteConfirm, deleting && { opacity: 0.6 }]} onPress={confirmDelete}>{deleting ? <ActivityIndicator color="#FFF" /> : <Text style={styles.deleteConfirmText}>Delete</Text>}</TouchableOpacity>
+            </View>
+          </View>
+        </View>}
       </View>}
     </Modal>
 
     <Modal visible={Boolean(pendingPublish)} animationType="fade" transparent={false} onRequestClose={() => setPendingPublish(null)}>
-      {pendingPublish && <View style={styles.viewer}><View style={styles.mediaPress}><PendingMediaSurface pending={pendingPublish} /></View><View style={styles.viewerShade} pointerEvents="none" /><View style={styles.viewerHeader}><View style={styles.viewerIdentity}>{pendingPublish.venue.posterUrl && <Image source={{ uri: pendingPublish.venue.posterUrl }} style={styles.viewerAvatar} />}<Text style={styles.viewerVenue}>{pendingPublish.venue.venueName}</Text></View><TouchableOpacity onPress={() => setPendingPublish(null)}><Ionicons name="close" size={26} color="#FFF" /></TouchableOpacity></View><View style={styles.pendingFooter}>{pendingPublish.caption ? <View style={styles.captionShell}><Text style={styles.caption}>{pendingPublish.caption}</Text></View> : null}<Text style={styles.addingLabel}>ADDING…</Text></View></View>}
+      {pendingPublish && <View style={styles.viewer}><View style={styles.mediaPress}><PendingMediaSurface pending={pendingPublish} /></View><View style={styles.viewerShade} pointerEvents="none" /><View style={[styles.viewerHeader, standaloneHeaderTop]}><View style={styles.viewerIdentity}>{pendingPublish.venue.posterUrl && <Image source={{ uri: pendingPublish.venue.posterUrl }} style={styles.viewerAvatar} />}<Text style={styles.viewerVenue}>{pendingPublish.venue.venueName}</Text></View><TouchableOpacity onPress={() => setPendingPublish(null)}><Ionicons name="close" size={26} color="#FFF" /></TouchableOpacity></View><View style={styles.pendingFooter}>{pendingPublish.caption ? <View style={styles.captionShell}><Text style={styles.caption}>{pendingPublish.caption}</Text></View> : null}<Text style={styles.addingLabel}>ADDING…</Text></View></View>}
     </Modal>
 
     <Modal visible={Boolean(composerVenue) && !sourcePickerOpen} animationType="slide" transparent onRequestClose={closeComposer}>
@@ -629,6 +669,16 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
 }
 
 const styles = StyleSheet.create({
+  deleteOverlay: { ...StyleSheet.absoluteFill, zIndex: 20, backgroundColor: "rgba(0,0,0,0.76)", alignItems: "center", justifyContent: "center", padding: 24 },
+  deleteDialog: { width: "100%", maxWidth: 400, borderRadius: 18, padding: 20, backgroundColor: "#101D31", borderWidth: 1, borderColor: "#34506B", gap: 12 },
+  deleteTitle: { color: "#F4F8FF", fontSize: 18, fontWeight: "800" },
+  deleteDescription: { color: "#B9C8DD", fontSize: 14, lineHeight: 21 },
+  deleteError: { color: "#FFB4C3", fontSize: 13, lineHeight: 19 },
+  deleteActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
+  deleteCancel: { paddingHorizontal: 18, minHeight: 44, justifyContent: "center", borderRadius: 10, borderWidth: 1, borderColor: "#476078" },
+  deleteCancelText: { color: "#DCEAF8", fontWeight: "700" },
+  deleteConfirm: { paddingHorizontal: 18, minWidth: 84, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: "#C93250" },
+  deleteConfirmText: { color: "#FFF", fontWeight: "800" },
   soundHint: { position: "absolute", top: 110, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.7)" },
   soundHintText: { color: "#FFF", fontSize: 12, fontWeight: "700" },
   mobileVenueRailSpacing: { paddingVertical: 1 },
