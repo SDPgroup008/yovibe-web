@@ -261,7 +261,6 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
     const query = venueSearch.trim().toLocaleLowerCase()
     return venues.filter((venue) => (country === "ALL" || (venue.countryCode || "UG") === country) && (!query || `${venue.name} ${venue.location || ""}`.toLocaleLowerCase().includes(query)))
   }, [venues, country, venueSearch])
-  const shouldShowHub = true
   // The compact iPhone home-screen navbar can otherwise leave less room than
   // the header, poster ring and venue label need. Keep the panel anchored to
   // the navbar while growing upward to fit the complete card.
@@ -513,7 +512,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
       onPress={closePanel}
       style={[styles.panelBackdrop, { position: "fixed" as any }]}
     />}
-    <View pointerEvents="box-none" style={[rootStyle, !shouldShowHub && styles.desktopHidden]}>
+    <View pointerEvents="box-none" style={rootStyle}>
       {panelMounted && <Animated.View style={[styles.panel, panelPosition, { transform: panelTransform }]}>
         <View style={styles.panelHeader}><View style={styles.panelTitleRow}><Animated.View style={{ opacity: titleOpacity, transform: titleVTransform }}><TouchableOpacity onPress={closePanel} accessibilityLabel="Close Vibe Pulse" style={styles.titleV}><PulseGlyph active={unseenVenueCount > 0} iconSize={13} upright /></TouchableOpacity></Animated.View><Animated.Text style={[styles.panelTitle, { opacity: titleOpacity }]}>ibe Pulse</Animated.Text></View></View>
         {loading ? <ActivityIndicator color="#53E4FF" style={{ flex: 1 }} /> : <ScrollView style={{ flex: 1 }} horizontal={placement === "mobile"} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={placement === "desktop"} contentContainerStyle={placement === "desktop" ? styles.desktopVenueRail : [styles.venueRail, styles.mobileVenueRailSpacing]}>
@@ -598,7 +597,6 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
 }
 
 const styles = StyleSheet.create({
-  desktopHidden: { display: "none" },
   mobileVenueRailSpacing: { paddingVertical: 1 },
   venueSearch: { minHeight: 48, paddingHorizontal: 14, color: "#E7F4FF", backgroundColor: "#11213A", borderWidth: 1, borderColor: "rgba(98,230,255,0.45)", borderRadius: 12 },
   venueEmpty: { padding: 16, gap: 10, alignItems: "center", backgroundColor: "#11213A", borderRadius: 12 },
