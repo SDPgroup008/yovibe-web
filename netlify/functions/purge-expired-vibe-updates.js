@@ -26,6 +26,18 @@ exports.handler = async () => {
         console.error('[VibeUpdatePurge] Failed:', update.id, itemError.message);
       }
     }
+    // Unfinished direct uploads must not accumulate indefinitely. The grace
+    // period exceeds the intent lifetime so a live upload cannot be purged.
+    const { data: abandoned, error: intentError } = await admin.from('vibe_upload_intents').select('id,media_key').is('consumed_at', null).lt('expires_at', cutoff).limit(200);
+    if (intentError) throw intentError;
+    for (const intent of abandoned || []) {
+      try {
+        await deleteObject('public', intent.media_key);
+        await admin.from('vibe_upload_intents').delete().eq('id', intent.id).is('consumed_at', null);
+      } catch (itemError) { console.error('[VibeUpdatePurge] Abandoned upload cleanup failed:', itemError.message); }
+    }
+    const { error: consumedError } = await admin.from('vibe_upload_intents').delete().not('consumed_at', 'is', null).lt('expires_at', cutoff);
+    if (consumedError) throw consumedError;
     return { statusCode: 200, body: JSON.stringify({ deleted }) };
   } catch (error) {
     console.error('[VibeUpdatePurge] Error:', error.message);

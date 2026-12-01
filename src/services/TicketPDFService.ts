@@ -12,6 +12,7 @@ import {
   getDefaultLayout,
 } from "./TicketLayoutEngine"
 import { canonicalTicketHtml } from "./TicketCanonicalRenderer"
+import { supabase } from "../config/supabase"
 
 const PORTRAIT_W = 600
 const PORTRAIT_H = 900
@@ -611,6 +612,20 @@ export class TicketPDFService {
       if (Platform.OS === "web") {
         const eventDate = ticket.eventStartTime instanceof Date ? ticket.eventStartTime : new Date(ticket.eventStartTime)
         const feeDesign = event?.entryFees?.find((fee: any) => fee.name === ticket.entryFeeType)?.ticketDesign
+        let qrCodeDataUrl = ticket.qrCodeDataUrl || ""
+        if (ticket.id && !qrCodeDataUrl.startsWith("data:")) {
+          const { data: { session } } = await supabase.auth.getSession()
+          if (session?.access_token) {
+            const assetResponse = await fetch("/.netlify/functions/ticket-private-asset", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+              body: JSON.stringify({ ticketId: ticket.id, asset: "qr" }),
+            })
+            if (!assetResponse.ok) throw new Error("Unable to retrieve the ticket QR code. Please try again.")
+            const asset = await assetResponse.json()
+            if (asset.url) qrCodeDataUrl = asset.url
+          }
+        }
         const response = await fetch("/.netlify/functions/download-ticket-pdf", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -621,7 +636,7 @@ export class TicketPDFService {
             date: eventDate.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
             time: eventDate.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
             ticketRef: ticket.ticketRef || ticket.id?.slice(0, 8).toUpperCase() || "XXXXXXXX",
-            qrCodeDataUrl: ticket.qrCodeDataUrl || "",
+            qrCodeDataUrl,
             buyerName: ticket.buyerName || "Guest",
             seatNumber: ticket.seatNumber,
             tableNumber: ticket.tableNumber,

@@ -53,6 +53,34 @@ async function readR2Image(kind, key) {
   }
 }
 
+// A signed URL is a bearer credential. Fetch only the configured private R2
+// endpoint and bucket, without redirects; never log the URL or signature.
+async function readSignedPrivateImage(value) {
+  const config = getR2Config('private');
+  const endpoint = new URL(config.endpoint);
+  const url = new URL(value);
+  const prefix = `${endpoint.pathname.replace(/\/$/, '')}/${encodeURIComponent(config.bucket)}/`;
+  if (url.protocol !== 'https:' || url.origin !== endpoint.origin || !url.pathname.startsWith(prefix) ||
+      !url.searchParams.has('X-Amz-Signature') || !safeAssetKey(decodeURIComponent(url.pathname.slice(prefix.length)))) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), ARTWORK_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal, redirect: 'error' });
+    if (!response.ok || Number(response.headers.get('content-length') || 0) > MAX_ARTWORK_BYTES) return null;
+    const reader = response.body?.getReader();
+    if (!reader) return null;
+    const chunks = []; let size = 0;
+    while (true) {
+      const { done, value: chunk } = await reader.read();
+      if (done) break;
+      size += chunk.length;
+      if (size > MAX_ARTWORK_BYTES) { await reader.cancel(); return null; }
+      chunks.push(Buffer.from(chunk));
+    }
+    return dataUrlFromImageBytes(Buffer.concat(chunks), response.headers.get('content-type'));
+  } finally { clearTimeout(timeout); }
+}
+
 function publicR2KeyFromUrl(value) {
   try {
     const url = new URL(value);
@@ -308,6 +336,12 @@ async function asData(value) {
     }
   }
   if (!/^https?:\/\//i.test(value)) return null;
+  try {
+    const signed = await readSignedPrivateImage(value);
+    if (signed) return signed;
+  } catch (error) {
+    console.warn('Ticket PDF: signed private image could not be read');
+  }
   const publicKey = publicR2KeyFromUrl(value);
   if (!publicKey) {
     console.warn('asData: rejected non-public-R2 artwork reference');
@@ -322,9 +356,12 @@ async function asData(value) {
 }
 
 async function renderTicketPng(data, options = {}) {
+  if (!data.qrCodeDataUrl) throw new Error('Ticket QR image is unavailable');
   let svg = renderSvg(data, options);
   for (const asset of [data.qrCodeDataUrl, data.posterUrl, data.ticketDesign?.background_url].filter(Boolean)) {
     const embedded = await asData(asset);
+    if (!embedded && asset === data.qrCodeDataUrl) throw new Error('Ticket QR image is unavailable');
+    if (!embedded && asset === data.posterUrl) console.warn('Ticket PDF: poster image unavailable; using fallback');
     svg = svg.replaceAll(`href="${href(asset)}"`, `href="${embedded || TRANSPARENT_PIXEL}"`);
   }
   const layout = computeTicketLayout(data.ticketDesign || {}, { hasPoster: !!data.posterUrl });

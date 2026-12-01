@@ -2002,13 +2002,13 @@ async addEvent(eventData: Omit<Event, "id" | "slug">): Promise<string> {
       // First get all events for venue name lookup
       const { data: allEvents } = await supabase
         .from("events")
-        .select("id, venue_name, name, event_slug")
+        .select("slug, venue_name")
         .limit(10000);
 
       const eventVenueMap: Record<string, string> = {}
       if (allEvents) {
         allEvents.forEach((evt: any) => {
-          const key = evt.event_slug || evt.id
+          const key = evt.slug
           eventVenueMap[key] = evt.venue_name || "Venue TBA"
         })
       }

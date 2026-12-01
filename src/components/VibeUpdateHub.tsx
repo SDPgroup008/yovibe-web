@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Linkin
 import { Ionicons } from "@expo/vector-icons"
 import { useNavigation as useUrlNavigation } from "../utils/URLRouter"
 import { useAuth } from "../contexts/AuthContext"
+import { useCountry } from "../contexts/CountryContext"
 import SupabaseService from "../services/SupabaseService"
 import VibeUpdateService from "../services/VibeUpdateService"
 import { prepareVibeVideoClip, selectVibeMedia, type PreparedVibeMedia, type VibeMediaSource, type VibeVideoTrimCandidate } from "../services/VibeMediaPicker"
@@ -194,6 +195,7 @@ function PendingMediaSurface({ pending }: { pending: PendingVibePublish }) {
 
 export default function VibeUpdateHub({ placement, iconSize, barHeight }: { placement: Placement; iconSize: number; barHeight: number }) {
   const { user } = useAuth()
+  const { country } = useCountry()
   const navigation = useUrlNavigation()
   const { width, height } = useWindowDimensions()
   const [visualViewportHeight, setVisualViewportHeight] = useState(() => typeof window !== "undefined" ? window.visualViewport?.height || window.innerHeight : height)
@@ -201,6 +203,12 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const panelMotion = useRef(new Animated.Value(0)).current
   const [loading, setLoading] = useState(true)
   const [venues, setVenues] = useState<Venue[]>([])
+  const [venueSearch, setVenueSearch] = useState("")
+  const [authorAuthId, setAuthorAuthId] = useState<string | null>(null)
+  const [requestVenueOpen, setRequestVenueOpen] = useState(false)
+  const [requestName, setRequestName] = useState("")
+  const [requestLocation, setRequestLocation] = useState("")
+  const [requestSending, setRequestSending] = useState(false)
   const [cards, setCards] = useState<VibeUpdateVenue[]>([])
   const [seen, setSeen] = useState<Record<string, number>>({})
   const [viewer, setViewer] = useState<ViewerPosition>(null)
@@ -248,8 +256,12 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const ownVenue = useCallback((venue: VibeUpdateVenue) => Boolean(user && venue.ownerId === user.id), [user])
   const viewableCards = useMemo(() => cards.filter((card) => card.updates.length > 0), [cards])
   const unseenVenueCount = useMemo(() => viewableCards.filter((card) => card.updates.some((update) => !seen[update.id])).length, [seen, viewableCards])
-  const canPublish = Boolean(user && (user.userType === "club_owner" || isAdmin))
-  const shouldShowHub = canPublish || viewableCards.length > 0
+  const canPublish = true
+  const matchingVenues = useMemo(() => {
+    const query = venueSearch.trim().toLocaleLowerCase()
+    return venues.filter((venue) => (country === "ALL" || (venue.countryCode || "UG") === country) && (!query || `${venue.name} ${venue.location || ""}`.toLocaleLowerCase().includes(query)))
+  }, [venues, country, venueSearch])
+  const shouldShowHub = true
   // The compact iPhone home-screen navbar can otherwise leave less room than
   // the header, poster ring and venue label need. Keep the panel anchored to
   // the navbar while growing upward to fit the complete card.
@@ -297,6 +309,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
     } catch (error) { console.error("Unable to load Vibe Updates:", error) } finally { setLoading(false) }
   }, [canPublish, isAdmin, user])
   useEffect(() => { void load(); const timer = setInterval(() => void load(), 60_000); return () => clearInterval(timer) }, [load])
+  useEffect(() => { void VibeUpdateService.currentAuthId().then(setAuthorAuthId) }, [user])
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
   useEffect(() => () => { if (trimCandidate) URL.revokeObjectURL(trimCandidate.previewUrl) }, [trimCandidate])
 
@@ -336,6 +349,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   }
 
   const chooseMedia = async (source: VibeMediaSource) => {
+    if (source === "gallery" && !isAdmin) return
     const targetVenue = sourceVenue || composerVenue || { venueSlug: "", venueName: "Select a venue", ownerId: "", updates: [] }
     setComposerVenue(targetVenue)
     setSourcePickerOpen(false)
@@ -372,8 +386,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
     } finally { setPreparingMedia(false); setTrimProgress(null) }
   }
   const publish = async () => {
-    if (!user || !composerVenue?.venueSlug || (!file && !trimCandidate)) return
-    if (composerVenue.updates.length >= 7) { Alert.alert("Limit reached", "A venue can have a maximum of seven active Vibe Updates."); return }
+    if (!composerVenue?.venueSlug || (!file && !trimCandidate)) return
     const targetVenue = composerVenue
     const pending: PendingVibePublish = trimCandidate
       ? { venue: targetVenue, mediaType: "video", previewUrl: trimCandidate.previewUrl, startSeconds: trimStartSeconds, endSeconds: trimEndSeconds, caption }
@@ -393,8 +406,9 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
         media = { file: prepared.file, fileName: prepared.fileName, contentType: prepared.contentType, durationSeconds: prepared.durationSeconds }
       }
       if (!media) return
-      const published = await VibeUpdateService.publish({ venueSlug: targetVenue.venueSlug, authorId: user.id, file: media.file, fileName: media.fileName, contentType: media.contentType, durationSeconds: media.durationSeconds, caption })
-      const nextCards = cards.map((card) => card.venueSlug === targetVenue.venueSlug ? { ...card, updates: [...card.updates, published] } : card)
+      const published = await VibeUpdateService.publish({ venueSlug: targetVenue.venueSlug, file: media.file, fileName: media.fileName, contentType: media.contentType, durationSeconds: media.durationSeconds, caption })
+      setAuthorAuthId(await VibeUpdateService.currentAuthId())
+      const nextCards = cards.some((card) => card.venueSlug === targetVenue.venueSlug) ? cards.map((card) => card.venueSlug === targetVenue.venueSlug ? { ...card, updates: [...card.updates, published] } : card) : [...cards, { ...targetVenue, updates: [published] }]
       setCards(nextCards)
       const nextViewableCards = nextCards.filter((card) => card.updates.length > 0)
       const venueIndex = nextViewableCards.findIndex((card) => card.venueSlug === targetVenue.venueSlug)
@@ -481,8 +495,8 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   }
   const openAdminMediaOptions = () => { setComposerVenue({ venueSlug: "", venueName: "Select a venue", ownerId: "", updates: [] }); setSourceVenue(null); setMediaError(null); setComposerMediaState("picking"); setSourcePickerOpen(true) }
   const deleteCurrent = () => {
-    if (!current || !user || (!isAdmin && current.update.authorId !== user.id)) return
-    Alert.alert("Delete Vibe Update?", "This will immediately remove it from the Vibe Update feed.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: async () => { try { await VibeUpdateService.delete(current.update.id, user.id); setViewer(null); await load() } catch (error: any) { Alert.alert("Could not delete", error?.message || "Please try again.") } } }])
+    if (!current || (!isAdmin && !(authorAuthId && current.update.authorAuthId === authorAuthId) && (!user || current.update.authorId !== user.id) && !ownVenue(current.venue))) return
+    Alert.alert("Delete Vibe Update?", "This will immediately remove it from the Vibe Update feed.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: async () => { try { await VibeUpdateService.delete(current.update.id); setViewer(null); await load() } catch (error: any) { Alert.alert("Could not delete", error?.message || "Please try again.") } } }])
   }
 
   const rootStyle = placement === "mobile" ? { position: "absolute" as const, zIndex: 999, left: "50%" as const, top: -iconSize - 1, width: iconSize * 2, height: iconSize, transform: [{ translateX: -iconSize }] } : { position: "absolute" as const, zIndex: 999, left: "100%" as const, top: 24, marginLeft: -iconSize / 2, width: iconSize * 2, height: iconSize }
@@ -504,7 +518,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
         <View style={styles.panelHeader}><View style={styles.panelTitleRow}><Animated.View style={{ opacity: titleOpacity, transform: titleVTransform }}><TouchableOpacity onPress={closePanel} accessibilityLabel="Close Vibe Pulse" style={styles.titleV}><PulseGlyph active={unseenVenueCount > 0} iconSize={13} upright /></TouchableOpacity></Animated.View><Animated.Text style={[styles.panelTitle, { opacity: titleOpacity }]}>ibe Pulse</Animated.Text></View></View>
         {loading ? <ActivityIndicator color="#53E4FF" style={{ flex: 1 }} /> : <ScrollView style={{ flex: 1 }} horizontal={placement === "mobile"} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={placement === "desktop"} contentContainerStyle={placement === "desktop" ? styles.desktopVenueRail : [styles.venueRail, styles.mobileVenueRailSpacing]}>
           {cards.map((card) => <TouchableOpacity key={card.venueSlug} style={[styles.venueCard, placement === "desktop" && styles.desktopVenueCard]} onPress={() => handleVenuePress(card)}><View style={styles.posterFrame}><UpdateRing count={card.updates.length} unseen={card.updates.some((update) => !seen[update.id])} />{card.posterUrl ? <Image source={{ uri: card.posterUrl }} style={styles.venuePoster} /> : <View style={[styles.venuePoster, styles.posterFallback]}><Ionicons name="business" color="#B7C8FF" size={22} /></View>}{(isAdmin || ownVenue(card)) && <TouchableOpacity style={styles.addBadge} onPressIn={() => { plusPressVenueRef.current = card.venueSlug }} onPress={(event) => { event.stopPropagation?.(); openMediaOptions(card) }} accessibilityLabel={`Add Vibe Update for ${card.venueName}`}><Ionicons name="add" size={14} color="#07111F" /></TouchableOpacity>}</View><Text style={[styles.venueName, placement === "desktop" && styles.desktopVenueName]} numberOfLines={1}>{card.venueName}</Text></TouchableOpacity>)}
-          {isAdmin && <TouchableOpacity style={[styles.venueCard, placement === "desktop" && styles.desktopVenueCard]} onPress={openAdminMediaOptions}><View style={[styles.posterFrame, styles.adminAdd]}><Ionicons name="add" size={30} color="#5AE7FF" /></View><Text style={[styles.venueName, placement === "desktop" && styles.desktopVenueName]}>Add update</Text></TouchableOpacity>}
+          <TouchableOpacity style={[styles.venueCard, placement === "desktop" && styles.desktopVenueCard]} onPress={openAdminMediaOptions}><View style={[styles.posterFrame, styles.adminAdd]}><Ionicons name="add" size={30} color="#5AE7FF" /></View><Text style={[styles.venueName, placement === "desktop" && styles.desktopVenueName]}>Add update</Text></TouchableOpacity>
           {!cards.length && <View style={styles.emptyRail}><Ionicons name="pulse-outline" size={21} color="#6B7C98" /><Text style={styles.emptyRailText}>No live venue updates yet</Text></View>}
         </ScrollView>}
       </Animated.View>}
@@ -517,13 +531,13 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
         <View style={styles.viewerShade} pointerEvents="none" />
         <View style={styles.viewerZones}><Pressable style={styles.zone} onPress={previous} onPressIn={() => setPaused(true)} onPressOut={() => setPaused(false)} /><Pressable style={styles.zone} onPress={next} onPressIn={() => setPaused(true)} onPressOut={() => setPaused(false)} /></View>
         <View style={styles.progressRow}>{current.venue.updates.map((update, index) => <View key={update.id} style={[styles.progressSegment, index < (viewer?.updateIndex || 0) && styles.progressDone, index === (viewer?.updateIndex || 0) && styles.progressActive]} />)}</View>
-        <View style={styles.viewerHeader}><View style={styles.viewerIdentity}>{current.venue.posterUrl && <Image source={{ uri: current.venue.posterUrl }} style={styles.viewerAvatar} />}<View><Text style={styles.viewerVenue}>{current.venue.venueName}</Text><Text style={styles.viewerMeta}>{current.update.createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text></View></View><View style={styles.viewerActions}>{current.update.mediaType === "video" && <TouchableOpacity onPress={() => setMuted((value) => !value)}><Ionicons name={muted ? "volume-mute-outline" : "volume-high-outline"} size={21} color="#FFF" /></TouchableOpacity>}{(isAdmin || current.update.authorId === user?.id) && <TouchableOpacity onPress={deleteCurrent}><Ionicons name="trash-outline" size={21} color="#FFF" /></TouchableOpacity>}<TouchableOpacity onPress={() => setViewer(null)}><Ionicons name="close" size={26} color="#FFF" /></TouchableOpacity></View></View>
+        <View style={styles.viewerHeader}><View style={styles.viewerIdentity}>{current.venue.posterUrl && <Image source={{ uri: current.venue.posterUrl }} style={styles.viewerAvatar} />}<View><Text style={styles.viewerVenue}>{current.venue.venueName}</Text><Text style={styles.viewerMeta}>{current.update.createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text></View></View><View style={styles.viewerActions}>{current.update.mediaType === "video" && <TouchableOpacity onPress={() => setMuted((value) => !value)}><Ionicons name={muted ? "volume-mute-outline" : "volume-high-outline"} size={21} color="#FFF" /></TouchableOpacity>}{(isAdmin || (authorAuthId && current.update.authorAuthId === authorAuthId) || (user && current.update.authorId === user.id) || ownVenue(current.venue)) && <TouchableOpacity onPress={deleteCurrent}><Ionicons name="trash-outline" size={21} color="#FFF" /></TouchableOpacity>}<TouchableOpacity onPress={() => setViewer(null)}><Ionicons name="close" size={26} color="#FFF" /></TouchableOpacity></View></View>
         <View style={styles.viewerFooter}>
           {current.update.caption ? <View style={styles.captionShell}><Text style={styles.caption}>{current.update.caption}</Text></View> : null}
           <View style={styles.viewerVenueActions}>
             <TouchableOpacity style={styles.viewerVenueAction} onPress={openCurrentVenueDetails}><Ionicons name="information-circle-outline" size={16} color="#DDF9FF" /><Text style={styles.viewerVenueActionText}>Details</Text></TouchableOpacity>
             <TouchableOpacity style={styles.viewerVenueAction} onPress={openCurrentVenueDirections}><Ionicons name="navigate-outline" size={16} color="#63E9FF" /><Text style={styles.viewerVenueActionText}>Directions</Text></TouchableOpacity>
-            {(isAdmin || current.update.authorId === user?.id) && <View style={styles.viewerViews}><Ionicons name="eye-outline" size={15} color="#A8B7D3" /><Text style={styles.viewerViewsText}>{current.update.viewsCount.toLocaleString()} {current.update.viewsCount === 1 ? "view" : "views"}</Text></View>}
+            {(isAdmin || (authorAuthId && current.update.authorAuthId === authorAuthId) || (user && current.update.authorId === user.id)) && <View style={styles.viewerViews}><Ionicons name="eye-outline" size={15} color="#A8B7D3" /><Text style={styles.viewerViewsText}>{current.update.viewsCount.toLocaleString()} {current.update.viewsCount === 1 ? "view" : "views"}</Text></View>}
           </View>
         </View>
       </View>}
@@ -543,32 +557,53 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
           </View>
           <ScrollView ref={composerScrollRef} style={styles.composerScroll} contentContainerStyle={styles.composerBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScroll={(event) => { composerScrollOffset.current = event.nativeEvent.contentOffset.y }} scrollEventThrottle={16}>
             {composerVenue?.venueSlug ? <Text style={styles.composerVenue}>{composerVenue.venueName}</Text> : <View style={styles.venueSelectSection}>
-              {venues.map((venue) => <TouchableOpacity key={venue.slug || venue.id} style={styles.pickerItem} onPress={() => setComposerVenue({ venueSlug: venue.slug || venue.id, venueName: venue.name, posterUrl: venue.backgroundImageUrl, ownerId: venue.ownerId, updates: cards.find((card) => card.venueSlug === (venue.slug || venue.id))?.updates || [] })}><Text style={styles.pickerText}>{venue.name}</Text><Ionicons name="chevron-forward" color="#75E9FF" size={18} /></TouchableOpacity>)}
+              <TextInput value={venueSearch} onChangeText={setVenueSearch} placeholder="Search venues or locations" placeholderTextColor="#8294B4" accessibilityLabel="Search venues" style={styles.venueSearch} />
+              {matchingVenues.map((venue) => <TouchableOpacity key={venue.slug || venue.id} style={styles.pickerItem} onPress={() => setComposerVenue({ venueSlug: venue.slug || venue.id, venueName: venue.name, posterUrl: venue.backgroundImageUrl, ownerId: venue.ownerId, updates: cards.find((card) => card.venueSlug === (venue.slug || venue.id))?.updates || [] })}><Text style={styles.pickerText}>{venue.name}</Text><Ionicons name="chevron-forward" color="#75E9FF" size={18} /></TouchableOpacity>)}
+              {!matchingVenues.length && <View style={styles.venueEmpty}>
+                <Text style={styles.emptyRailText}>No matching venues in the selected country.</Text>
+                {(isAdmin || user?.userType === "club_owner") && <TouchableOpacity accessibilityRole="button" style={styles.venueAddLink} onPress={() => { setComposerVenue(null); setSourcePickerOpen(false); closePanel(); navigation.navigate("/profile/add-venue") }}><Ionicons name="add-circle-outline" size={18} color="#65E7FF" /><Text style={styles.venueAddLinkText}>Add venue</Text></TouchableOpacity>}
+                {!(isAdmin || user?.userType === "club_owner") && <TouchableOpacity style={styles.venueAddLink} onPress={() => { setRequestName(venueSearch); setRequestVenueOpen(true) }}><Ionicons name="location-outline" size={18} color="#65E7FF" /><Text style={styles.venueAddLinkText}>Request venue</Text></TouchableOpacity>}
+                {requestVenueOpen && <View style={{ width: "100%", gap: 10 }}>
+                  <TextInput value={requestName} onChangeText={setRequestName} maxLength={120} placeholder="Venue name" placeholderTextColor="#8294B4" style={styles.venueSearch} />
+                  <TextInput value={requestLocation} onChangeText={setRequestLocation} maxLength={250} placeholder="Venue location or address" placeholderTextColor="#8294B4" style={styles.venueSearch} />
+                  <TouchableOpacity disabled={requestSending} style={styles.publishButton} onPress={async () => {
+                    if (requestName.trim().length < 2 || requestLocation.trim().length < 2) { Alert.alert("Missing details", "Enter a venue name and location."); return }
+                    setRequestSending(true)
+                    try { await VibeUpdateService.requestVenue(requestName, requestLocation, country === "ALL" ? "" : country); setRequestVenueOpen(false); setRequestName(""); setRequestLocation(""); Alert.alert("Request sent", "Your venue request has been sent to the YoVibe team.") }
+                    catch (error: any) { Alert.alert("Could not send request", error?.message || "Please try again.") }
+                    finally { setRequestSending(false) }
+                  }}>{requestSending ? <ActivityIndicator color="#06101B" /> : <Text style={styles.publishText}>SEND REQUEST</Text>}</TouchableOpacity>
+                </View>}
+              </View>}
             </View>}
             {trimCandidate ? <VideoTrimEditor candidate={trimCandidate} startSeconds={trimStartSeconds} endSeconds={trimEndSeconds} preparing={preparingMedia} onProgress={trimProgress} error={mediaError} onChange={(startSeconds, endSeconds) => { setTrimStartSeconds(startSeconds); setTrimEndSeconds(endSeconds); setMediaError(null) }} /> : previewUrl ? <View style={[styles.mediaPicker, styles.selectedMediaPicker, previewAspectRatio !== null ? { aspectRatio: previewAspectRatio, maxHeight: selectedMediaMaxHeight } : null]}>
               {contentType.startsWith("video/") ? React.createElement("video", { src: previewUrl, muted: true, controls: true, playsInline: true, preload: "metadata", style: styles.previewVideo as any }) : <Image source={{ uri: previewUrl }} style={styles.previewImage} resizeMode="contain" />}
               {composerMediaState === "preparing" && <View style={styles.preparingOverlay}><ActivityIndicator color="#63E9FF" /><Text style={styles.preparingText}>{trimProgress === null ? "Preparing media…" : `Trimming video ${Math.round(trimProgress * 100)}%`}</Text></View>}
             </View> : <TouchableOpacity style={styles.mediaPicker} onPress={() => { setSourceVenue(composerVenue); setMediaError(null); setComposerMediaState("picking"); setSourcePickerOpen(true) }} disabled={preparingMedia}>
-              <Ionicons name="camera-outline" size={34} color="#62E6FF" /><Text style={styles.mediaPickerText}>Add photo or video</Text><Text style={styles.mediaPickerHint}>Camera or gallery · Videos are trimmed to 60 sec / 50 MB</Text>
+              <Ionicons name="camera-outline" size={34} color="#62E6FF" /><Text style={styles.mediaPickerText}>Add photo or video</Text><Text style={styles.mediaPickerHint}>{isAdmin ? "Camera or gallery" : "Camera"} · Videos are trimmed to 60 sec / 50 MB</Text>
               {composerMediaState === "preparing" && <View style={styles.preparingOverlay}><ActivityIndicator color="#63E9FF" /><Text style={styles.preparingText}>{trimProgress === null ? "Preparing media…" : `Trimming video ${Math.round(trimProgress * 100)}%`}</Text></View>}
             </TouchableOpacity>}
             {mediaError && !trimCandidate && <View style={styles.mediaError}><Ionicons name="alert-circle-outline" color="#FFB4C3" size={18} /><View style={styles.mediaErrorCopy}><Text style={styles.mediaErrorText}>{mediaError}</Text><TouchableOpacity onPress={() => { setSourceVenue(composerVenue); setMediaError(null); setComposerMediaState("picking"); setSourcePickerOpen(true) }}><Text style={styles.mediaRetry}>TRY ANOTHER FILE</Text></TouchableOpacity></View></View>}
             <TextInput ref={captionInputRef} value={caption} onChangeText={setCaption} onFocus={() => { if (placement !== "desktop") setTimeout(revealCaptionInput, Platform.OS === "web" ? 180 : 320) }} maxLength={220} multiline placeholder="Add Caption..." placeholderTextColor="#7B859B" style={styles.captionInput} />
             <Text style={styles.characterCount}>{caption.length}/220</Text>
-            <TouchableOpacity disabled={(!file && !trimCandidate) || !composerVenue?.venueSlug || publishing || preparingMedia || composerVenue.updates.length >= 7} style={[styles.publishButton, ((!file && !trimCandidate) || !composerVenue?.venueSlug || publishing || preparingMedia || composerVenue.updates.length >= 7) && styles.publishDisabled]} onPress={publish}>{publishing ? <ActivityIndicator color="#06101B" /> : <><Ionicons name="flash" size={18} color="#06101B" /><Text style={styles.publishText}>PUBLISH PULSE</Text></>}</TouchableOpacity>
+            <TouchableOpacity disabled={(!file && !trimCandidate) || !composerVenue?.venueSlug || publishing || preparingMedia} style={[styles.publishButton, ((!file && !trimCandidate) || !composerVenue?.venueSlug || publishing || preparingMedia) && styles.publishDisabled]} onPress={publish}>{publishing ? <ActivityIndicator color="#06101B" /> : <><Ionicons name="flash" size={18} color="#06101B" /><Text style={styles.publishText}>PUBLISH PULSE</Text></>}</TouchableOpacity>
           </ScrollView>
         </View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
 
-    <Modal visible={sourcePickerOpen} transparent animationType="fade" onRequestClose={closeSourcePicker}><Pressable style={[styles.sourceOverlay, placement === "desktop" && styles.desktopModalOverlay]} onPress={closeSourcePicker}><Pressable style={[styles.sourceSheet, placement === "desktop" && { width: desktopSourcePickerWidth }, placement === "desktop" && styles.desktopSourceSheet]} onPress={(event) => event.stopPropagation()}><Text style={styles.sourceTitle}>ADD TO VIBE PULSE</Text><TouchableOpacity style={styles.sourceOption} onPress={(event) => { event.stopPropagation(); void chooseMedia("camera-photo") }}><Ionicons name="camera-outline" color="#65E7FF" size={22} /><Text style={styles.sourceOptionText}>Take photo</Text></TouchableOpacity><TouchableOpacity style={styles.sourceOption} onPress={(event) => { event.stopPropagation(); void chooseMedia("camera-video") }}><Ionicons name="videocam-outline" color="#B984FF" size={22} /><Text style={styles.sourceOptionText}>Record video</Text></TouchableOpacity><TouchableOpacity style={styles.sourceOption} onPress={(event) => { event.stopPropagation(); void chooseMedia("gallery") }}><Ionicons name="images-outline" color="#72F1B8" size={22} /><Text style={styles.sourceOptionText}>Choose from gallery</Text></TouchableOpacity></Pressable></Pressable></Modal>
+    <Modal visible={sourcePickerOpen} transparent animationType="fade" onRequestClose={closeSourcePicker}><Pressable style={[styles.sourceOverlay, placement === "desktop" && styles.desktopModalOverlay]} onPress={closeSourcePicker}><Pressable style={[styles.sourceSheet, placement === "desktop" && { width: desktopSourcePickerWidth }, placement === "desktop" && styles.desktopSourceSheet]} onPress={(event) => event.stopPropagation()}><Text style={styles.sourceTitle}>ADD TO VIBE PULSE</Text><TouchableOpacity style={styles.sourceOption} onPress={(event) => { event.stopPropagation(); void chooseMedia("camera-photo") }}><Ionicons name="camera-outline" color="#65E7FF" size={22} /><Text style={styles.sourceOptionText}>Take photo</Text></TouchableOpacity><TouchableOpacity style={styles.sourceOption} onPress={(event) => { event.stopPropagation(); void chooseMedia("camera-video") }}><Ionicons name="videocam-outline" color="#B984FF" size={22} /><Text style={styles.sourceOptionText}>Record video</Text></TouchableOpacity>{isAdmin && <TouchableOpacity style={styles.sourceOption} onPress={(event) => { event.stopPropagation(); void chooseMedia("gallery") }}><Ionicons name="images-outline" color="#72F1B8" size={22} /><Text style={styles.sourceOptionText}>Choose from gallery</Text></TouchableOpacity>}</Pressable></Pressable></Modal>
   </>
 }
 
 const styles = StyleSheet.create({
   desktopHidden: { display: "none" },
   mobileVenueRailSpacing: { paddingVertical: 1 },
+  venueSearch: { minHeight: 48, paddingHorizontal: 14, color: "#E7F4FF", backgroundColor: "#11213A", borderWidth: 1, borderColor: "rgba(98,230,255,0.45)", borderRadius: 12 },
+  venueEmpty: { padding: 16, gap: 10, alignItems: "center", backgroundColor: "#11213A", borderRadius: 12 },
+  venueAddLink: { flexDirection: "row", gap: 7, alignItems: "center", padding: 8 },
+  venueAddLinkText: { color: "#65E7FF", fontWeight: "700" },
   panelBackdrop: { top: 0, right: 0, bottom: 0, left: 0, zIndex: 998, backgroundColor: "transparent" },
   trigger: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }, chevronLine: { height: 3, position: "absolute", borderRadius: 1.5, shadowOpacity: 0.45, shadowRadius: 2, elevation: 3 },
   panel: { position: "absolute", backgroundColor: "rgba(10, 18, 36, 0.97)", borderWidth: 1, borderColor: "rgba(89, 224, 255, 0.55)", borderRadius: 0, shadowColor: "#4BD8FF", shadowOpacity: 0.25, shadowRadius: 20, elevation: 20, overflow: "hidden" }, panelHeader: { height: 30, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderBottomWidth: 1, borderBottomColor: "rgba(167, 103, 255, 0.22)" }, panelTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "center" }, titleV: { width: 28, height: 18, alignItems: "center", justifyContent: "center", marginRight: 3 }, panelTitle: { color: "#E8F8FF", fontSize: 13, letterSpacing: 1.5, fontWeight: "900", textTransform: "uppercase" },

@@ -1,10 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
-import { supabase } from "../config/supabase"
+import { createClient } from "@supabase/supabase-js"
+import { supabase, supabaseUrl, supabaseAnonKey } from "../config/supabase"
 import type { Venue } from "../models/Venue"
 import type { VibeUpdate, VibeUpdateMediaType, VibeUpdateVenue } from "../models/VibeUpdate"
 
 const SEEN_STORAGE_KEY = "yovibe_vibe_update_seen_v1"
 const VIEW_TOKEN_STORAGE_KEY = "yovibe_vibe_update_view_tokens_v1"
+const guestClient = createClient(supabaseUrl, supabaseAnonKey, { auth: { storage: AsyncStorage, storageKey: "yovibe_vibe_guest_session", persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })
 const FUNCTIONS_BASE_URL =
   process.env.EXPO_PUBLIC_FUNCTIONS_BASE_URL ||
   process.env.NEXT_PUBLIC_FUNCTIONS_BASE_URL ||
@@ -18,6 +20,7 @@ const toUpdate = (row: any): VibeUpdate => ({
   id: row.id,
   venueSlug: row.venue_slug,
   authorId: row.author_id,
+  authorAuthId: row.author_auth_id,
   mediaType: row.media_type,
   mediaUrl: row.media_url,
   mediaKey: row.media_key,
@@ -27,13 +30,28 @@ const toUpdate = (row: any): VibeUpdate => ({
   expiresAt: new Date(row.expires_at),
 })
 
-async function accessToken(): Promise<string> {
+async function accessToken(createGuest = true): Promise<string> {
   const { data } = await supabase.auth.getSession()
-  if (!data.session?.access_token) throw new Error("Please sign in to publish a Vibe Update")
-  return data.session.access_token
+  if (data.session?.access_token) return data.session.access_token
+  const existing = await guestClient.auth.getSession()
+  if (existing.data.session?.access_token) return existing.data.session.access_token
+  if (!createGuest) throw new Error("No guest session")
+  const guest = await guestClient.auth.signInAnonymously()
+  if (guest.error || !guest.data.session) throw new Error("Guest publishing is unavailable. Please try again or sign in.")
+  return guest.data.session.access_token
 }
 
 export const VibeUpdateService = {
+  async requestVenue(name: string, location: string, country: string): Promise<void> {
+    const response = await fetch(functionUrl("request-vibe-venue"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, location, country }) })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || "Unable to send request")
+  },
+  async currentAuthId(): Promise<string | null> {
+    const main = await supabase.auth.getSession()
+    if (main.data.session?.user.id) return main.data.session.user.id
+    return (await guestClient.auth.getSession()).data.session?.user.id || null
+  },
   async getActiveUpdates(venues: Venue[]): Promise<VibeUpdateVenue[]> {
     const now = new Date().toISOString()
     const { data, error } = await supabase.from("vibe_updates").select("*")
@@ -58,7 +76,7 @@ export const VibeUpdateService = {
       .sort((left, right) => right.updates[right.updates.length - 1].createdAt.getTime() - left.updates[left.updates.length - 1].createdAt.getTime())
   },
 
-  async publish(input: { venueSlug: string; authorId: string; file: Blob; fileName: string; contentType: string; durationSeconds?: number; caption: string }): Promise<VibeUpdate> {
+  async publish(input: { venueSlug: string; file: Blob; fileName: string; contentType: string; durationSeconds?: number; caption: string }): Promise<VibeUpdate> {
     const mediaType: VibeUpdateMediaType = input.contentType.startsWith("video/") ? "video" : "image"
     if (!["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"].includes(input.contentType)) throw new Error("Choose a JPG, PNG, WebP, MP4, or WebM file")
     if (input.file.size > (mediaType === "video" ? 50 : 10) * 1024 * 1024) throw new Error(`${mediaType === "video" ? "Videos" : "Images"} exceed the allowed size`)
@@ -73,21 +91,16 @@ export const VibeUpdateService = {
     if (!prepare.ok) throw new Error(upload.error || "Unable to prepare Vibe Update upload")
     const put = await fetch(upload.uploadUrl, { method: "PUT", headers: { "Content-Type": input.contentType }, body: input.file })
     if (!put.ok) throw new Error("Media upload failed. Please try again.")
-    const { data, error } = await supabase.from("vibe_updates").insert({
-      venue_slug: input.venueSlug,
-      author_id: input.authorId,
-      media_type: upload.mediaType,
-      media_url: upload.mediaUrl,
-      media_key: upload.key,
-      caption: input.caption.trim(),
-    }).select("*").single()
-    if (error) throw error
-    return toUpdate(data)
+    const response = await fetch(functionUrl("vibe-update-action"), { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: "finalize", intentId: upload.intentId, caption: input.caption.trim() }) })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || "Unable to publish update")
+    return toUpdate(result.update)
   },
 
-  async delete(updateId: string, actorId: string): Promise<void> {
-    const { error } = await supabase.from("vibe_updates").update({ deleted_at: new Date().toISOString(), deleted_by: actorId }).eq("id", updateId)
-    if (error) throw error
+  async delete(updateId: string): Promise<void> {
+    const token = await accessToken(false)
+    const response = await fetch(functionUrl("vibe-update-action"), { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: "delete", updateId }) })
+    if (!response.ok) throw new Error((await response.json()).error || "Could not delete update")
   },
 
   async getSeen(): Promise<Record<string, number>> {

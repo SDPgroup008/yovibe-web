@@ -35,6 +35,11 @@ exports.handler = async (event) => {
     const { data: tickets, error } = await admin.from('tickets').select('*').eq('buyer_email', email).in('status', ['active', 'used']);
     if (error) throw error;
     for (const ticket of tickets || []) {
+      const { data: eventDetails, error: eventError } = await admin.from('events')
+        .select('poster_image_url,entry_fees').eq('slug', ticket.event_slug || ticket.event_id).maybeSingle();
+      if (eventError) throw eventError;
+      const fee = Array.isArray(eventDetails?.entry_fees)
+        ? eventDetails.entry_fees.find((item) => item?.name === ticket.entry_fee_type) : null;
       const start = ticket.event_start_time ? new Date(ticket.event_start_time) : ticket.event_date ? new Date(ticket.event_date) : null;
       await sendTicketEmail({
         httpMethod: 'POST', headers: {},
@@ -46,7 +51,9 @@ exports.handler = async (event) => {
           date: start ? start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '',
           time: start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
           seatNumber: ticket.seat_number || undefined, tableNumber: ticket.table_number || undefined,
-          tableGroupId: ticket.table_group_id || undefined, posterUrl: ticket.poster_image_url || undefined,
+          tableGroupId: ticket.table_group_id || undefined,
+          posterUrl: eventDetails?.poster_image_url || ticket.poster_image_url || undefined,
+          ticketDesign: fee?.ticketDesign,
         }),
       });
     }

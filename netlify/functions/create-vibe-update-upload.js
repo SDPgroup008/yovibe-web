@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { requireUser } = require('../shared/supabaseAdmin');
+const { vibeIdentity, limit } = require('../shared/vibeCommunity');
 const { presignR2, publicUrlForKey } = require('../shared/r2');
 const { getSiteUrl } = require('../shared/runtimeConfig');
 
@@ -32,7 +32,9 @@ exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: headers(event), body: '' };
   if (event.httpMethod !== 'POST') return reply(event, 405, { error: 'Method Not Allowed' });
   try {
-    const { admin, profile } = await requireUser(event);
+    const { admin, authUser } = await vibeIdentity(event);
+    await limit(admin, event, 'vibe_upload_ip', 30, 3600);
+    await limit(admin, event, 'vibe_upload_user', 20, 3600, authUser.id);
     const { venueSlug, contentType, size, durationSeconds } = JSON.parse(event.body || '{}');
     const mediaType = IMAGE_TYPES.has(contentType) ? 'image' : VIDEO_TYPES.has(contentType) ? 'video' : null;
     if (!venueSlug || !mediaType || !Number.isFinite(Number(size))) return reply(event, 400, { error: 'Invalid media upload request' });
@@ -47,18 +49,18 @@ exports.handler = async (event) => {
       .select('slug,owner_id,is_deleted').eq('slug', venueSlug).maybeSingle();
     if (venueError) throw venueError;
     if (!venue || venue.is_deleted) return reply(event, 404, { error: 'Venue not found' });
-    if (profile?.user_type !== 'admin' && venue.owner_id !== profile?.id) return reply(event, 403, { error: 'You can only publish updates for venues you own' });
-
     const { count, error: countError } = await admin.from('vibe_updates')
-      .select('*', { count: 'exact', head: true }).eq('venue_slug', venueSlug).is('deleted_at', null).gt('expires_at', new Date().toISOString());
+      .select('*', { count: 'exact', head: true }).eq('venue_slug', venueSlug).eq('author_auth_id', authUser.id).is('deleted_at', null).gt('expires_at', new Date().toISOString());
     if (countError) throw countError;
-    if ((count || 0) >= 7) return reply(event, 409, { error: 'This venue already has seven active Vibe Updates' });
+    if ((count || 0) >= 7) return reply(event, 409, { error: 'You already have seven active Vibe Updates for this venue' });
 
     const extension = extensionFor(contentType);
     const key = `vibe-updates/${venueSlug}/${crypto.randomUUID()}.${extension}`;
+    const { data: intent, error: intentError } = await admin.from('vibe_upload_intents').insert({ auth_id: authUser.id, venue_slug: venueSlug, media_key: key, content_type: contentType, size_bytes: bytes, media_type: mediaType }).select('id').single();
+    if (intentError) throw intentError;
     return reply(event, 200, {
       uploadUrl: presignR2({ kind: 'public', method: 'PUT', key, contentType, expiresSeconds: 300 }),
-      mediaUrl: publicUrlForKey(key), key, contentType, mediaType,
+      mediaUrl: publicUrlForKey(key), key, contentType, mediaType, intentId: intent.id,
     });
   } catch (error) {
     console.error('[VibeUpdateUpload] Error:', error.message);

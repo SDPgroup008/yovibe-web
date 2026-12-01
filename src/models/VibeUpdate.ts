@@ -3,7 +3,8 @@ export type VibeUpdateMediaType = "image" | "video"
 export interface VibeUpdate {
   id: string
   venueSlug: string
-  authorId: string
+  authorId: string | null
+  authorAuthId?: string | null
   mediaType: VibeUpdateMediaType
   mediaUrl: string
   mediaKey: string
