@@ -166,7 +166,7 @@ function VideoTrimEditor({ candidate, startSeconds, endSeconds, preparing, onPro
 }
 
 function MediaSurface({ update, muted, videoRef, onEnded }: { update: VibeUpdate; muted: boolean; videoRef: React.RefObject<HTMLVideoElement | null>; onEnded: () => void }) {
-  if (update.mediaType === "video" && Platform.OS === "web") return React.createElement("video", { ref: videoRef, src: update.mediaUrl, autoPlay: true, muted, playsInline: true, onEnded, style: styles.video as any })
+  if (update.mediaType === "video" && Platform.OS === "web") return React.createElement("video", { ref: videoRef, src: update.mediaUrl, autoPlay: true, preload: "auto", muted, playsInline: true, onEnded, style: styles.video as any })
   return <Image source={{ uri: update.mediaUrl }} style={styles.viewerMedia} resizeMode="contain" />
 }
 
@@ -213,7 +213,8 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const [seen, setSeen] = useState<Record<string, number>>({})
   const [viewer, setViewer] = useState<ViewerPosition>(null)
   const [paused, setPaused] = useState(false)
-  const [muted, setMuted] = useState(true)
+  const [muted, setMuted] = useState(false)
+  const [soundBlocked, setSoundBlocked] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const [composerVenue, setComposerVenue] = useState<VibeUpdateVenue | null>(null)
   const [caption, setCaption] = useState("")
@@ -293,7 +294,8 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
     const venueIndex = viewableCards.findIndex((item) => item.venueSlug === card.venueSlug)
     if (venueIndex < 0) return
     const firstUnseen = card.updates.findIndex((update) => !seen[update.id])
-    setMuted(true)
+    setMuted(false)
+    setSoundBlocked(false)
     setViewer({ venueIndex, updateIndex: firstUnseen >= 0 ? firstUnseen : 0 })
   }
   const load = useCallback(async () => {
@@ -339,7 +341,35 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
     return position
   }), [viewableCards])
   useEffect(() => { if (!current || paused || current.update.mediaType !== "image") return; const timer = setTimeout(next, IMAGE_DURATION_MS); return () => clearTimeout(timer) }, [current, next, paused])
-  useEffect(() => { if (!current || current.update.mediaType !== "video" || !videoRef.current) return; if (paused) videoRef.current.pause(); else void videoRef.current.play().catch(() => undefined) }, [current, paused])
+  useEffect(() => {
+    const video = videoRef.current
+    if (!current || current.update.mediaType !== "video" || !video) return
+    if (paused) { video.pause(); return }
+    let cancelled = false
+    void video.play().catch((error) => {
+      if (cancelled || error?.name !== "NotAllowedError") return
+      // iOS and other browsers can block autoplay with audio. Keep playback
+      // moving silently and expose the existing sound control for a user tap.
+      video.muted = true
+      setMuted(true)
+      setSoundBlocked(true)
+      void video.play().catch(() => undefined)
+    })
+    return () => { cancelled = true }
+  }, [current, paused])
+  useEffect(() => {
+    if (!viewer) return
+    const venue = viewableCards[viewer.venueIndex]
+    const nextUpdate = venue?.updates[viewer.updateIndex + 1] || viewableCards[viewer.venueIndex + 1]?.updates[0]
+    if (!nextUpdate) return
+    if (nextUpdate.mediaType === "image") { void Image.prefetch(nextUpdate.mediaUrl).catch(() => undefined); return }
+    if (Platform.OS !== "web" || typeof document === "undefined") return
+    const video = document.createElement("video")
+    video.preload = "metadata"
+    video.src = nextUpdate.mediaUrl
+    video.load()
+    return () => { video.removeAttribute("src"); video.load() }
+  }, [viewer, viewableCards])
 
   const applyPreparedMedia = (media: PreparedVibeMedia) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
@@ -492,7 +522,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
     if (card.updates.length) openVenue(card)
     else if (canPublish && ownVenue(card)) openMediaOptions(card)
   }
-  const openAdminMediaOptions = () => { setComposerVenue({ venueSlug: "", venueName: "Select a venue", ownerId: "", updates: [] }); setSourceVenue(null); setMediaError(null); setComposerMediaState("picking"); setSourcePickerOpen(true) }
+  const openVenueSelection = () => { setVenueSearch(""); setRequestVenueOpen(false); setComposerVenue({ venueSlug: "", venueName: "Select a venue", ownerId: "", updates: [] }); setSourceVenue(null); setMediaError(null); setComposerMediaState("idle"); setSourcePickerOpen(false) }
   const deleteCurrent = () => {
     if (!current || (!isAdmin && !(authorAuthId && current.update.authorAuthId === authorAuthId) && (!user || current.update.authorId !== user.id) && !ownVenue(current.venue))) return
     Alert.alert("Delete Vibe Update?", "This will immediately remove it from the Vibe Update feed.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: async () => { try { await VibeUpdateService.delete(current.update.id); setViewer(null); await load() } catch (error: any) { Alert.alert("Could not delete", error?.message || "Please try again.") } } }])
@@ -516,8 +546,8 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
       {panelMounted && <Animated.View style={[styles.panel, panelPosition, { transform: panelTransform }]}>
         <View style={styles.panelHeader}><View style={styles.panelTitleRow}><Animated.View style={{ opacity: titleOpacity, transform: titleVTransform }}><TouchableOpacity onPress={closePanel} accessibilityLabel="Close Vibe Pulse" style={styles.titleV}><PulseGlyph active={unseenVenueCount > 0} iconSize={13} upright /></TouchableOpacity></Animated.View><Animated.Text style={[styles.panelTitle, { opacity: titleOpacity }]}>ibe Pulse</Animated.Text></View></View>
         {loading ? <ActivityIndicator color="#53E4FF" style={{ flex: 1 }} /> : <ScrollView style={{ flex: 1 }} horizontal={placement === "mobile"} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={placement === "desktop"} contentContainerStyle={placement === "desktop" ? styles.desktopVenueRail : [styles.venueRail, styles.mobileVenueRailSpacing]}>
+          <TouchableOpacity style={[styles.venueCard, placement === "desktop" && styles.desktopVenueCard]} onPress={openVenueSelection}><View style={[styles.posterFrame, styles.adminAdd]}><Ionicons name="add" size={30} color="#5AE7FF" /></View><Text style={[styles.venueName, placement === "desktop" && styles.desktopVenueName]}>Add update</Text></TouchableOpacity>
           {cards.map((card) => <TouchableOpacity key={card.venueSlug} style={[styles.venueCard, placement === "desktop" && styles.desktopVenueCard]} onPress={() => handleVenuePress(card)}><View style={styles.posterFrame}><UpdateRing count={card.updates.length} unseen={card.updates.some((update) => !seen[update.id])} />{card.posterUrl ? <Image source={{ uri: card.posterUrl }} style={styles.venuePoster} /> : <View style={[styles.venuePoster, styles.posterFallback]}><Ionicons name="business" color="#B7C8FF" size={22} /></View>}{(isAdmin || ownVenue(card)) && <TouchableOpacity style={styles.addBadge} onPressIn={() => { plusPressVenueRef.current = card.venueSlug }} onPress={(event) => { event.stopPropagation?.(); openMediaOptions(card) }} accessibilityLabel={`Add Vibe Update for ${card.venueName}`}><Ionicons name="add" size={14} color="#07111F" /></TouchableOpacity>}</View><Text style={[styles.venueName, placement === "desktop" && styles.desktopVenueName]} numberOfLines={1}>{card.venueName}</Text></TouchableOpacity>)}
-          <TouchableOpacity style={[styles.venueCard, placement === "desktop" && styles.desktopVenueCard]} onPress={openAdminMediaOptions}><View style={[styles.posterFrame, styles.adminAdd]}><Ionicons name="add" size={30} color="#5AE7FF" /></View><Text style={[styles.venueName, placement === "desktop" && styles.desktopVenueName]}>Add update</Text></TouchableOpacity>
           {!cards.length && <View style={styles.emptyRail}><Ionicons name="pulse-outline" size={21} color="#6B7C98" /><Text style={styles.emptyRailText}>No live venue updates yet</Text></View>}
         </ScrollView>}
       </Animated.View>}
@@ -530,7 +560,8 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
         <View style={styles.viewerShade} pointerEvents="none" />
         <View style={styles.viewerZones}><Pressable style={styles.zone} onPress={previous} onPressIn={() => setPaused(true)} onPressOut={() => setPaused(false)} /><Pressable style={styles.zone} onPress={next} onPressIn={() => setPaused(true)} onPressOut={() => setPaused(false)} /></View>
         <View style={styles.progressRow}>{current.venue.updates.map((update, index) => <View key={update.id} style={[styles.progressSegment, index < (viewer?.updateIndex || 0) && styles.progressDone, index === (viewer?.updateIndex || 0) && styles.progressActive]} />)}</View>
-        <View style={styles.viewerHeader}><View style={styles.viewerIdentity}>{current.venue.posterUrl && <Image source={{ uri: current.venue.posterUrl }} style={styles.viewerAvatar} />}<View><Text style={styles.viewerVenue}>{current.venue.venueName}</Text><Text style={styles.viewerMeta}>{current.update.createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text></View></View><View style={styles.viewerActions}>{current.update.mediaType === "video" && <TouchableOpacity onPress={() => setMuted((value) => !value)}><Ionicons name={muted ? "volume-mute-outline" : "volume-high-outline"} size={21} color="#FFF" /></TouchableOpacity>}{(isAdmin || (authorAuthId && current.update.authorAuthId === authorAuthId) || (user && current.update.authorId === user.id) || ownVenue(current.venue)) && <TouchableOpacity onPress={deleteCurrent}><Ionicons name="trash-outline" size={21} color="#FFF" /></TouchableOpacity>}<TouchableOpacity onPress={() => setViewer(null)}><Ionicons name="close" size={26} color="#FFF" /></TouchableOpacity></View></View>
+        <View style={styles.viewerHeader}><View style={styles.viewerIdentity}>{current.venue.posterUrl && <Image source={{ uri: current.venue.posterUrl }} style={styles.viewerAvatar} />}<View><Text style={styles.viewerVenue}>{current.venue.venueName}</Text><Text style={styles.viewerMeta}>{current.update.createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text></View></View><View style={styles.viewerActions}>{current.update.mediaType === "video" && <TouchableOpacity accessibilityLabel={muted ? "Turn on sound" : "Mute sound"} onPress={() => { const nextMuted = !muted; if (videoRef.current) { videoRef.current.muted = nextMuted; if (!paused) void videoRef.current.play().catch(() => undefined) } setMuted(nextMuted); setSoundBlocked(false) }}><Ionicons name={muted ? "volume-mute-outline" : "volume-high-outline"} size={21} color="#FFF" /></TouchableOpacity>}{(isAdmin || (authorAuthId && current.update.authorAuthId === authorAuthId) || (user && current.update.authorId === user.id) || ownVenue(current.venue)) && <TouchableOpacity onPress={deleteCurrent}><Ionicons name="trash-outline" size={21} color="#FFF" /></TouchableOpacity>}<TouchableOpacity onPress={() => setViewer(null)}><Ionicons name="close" size={26} color="#FFF" /></TouchableOpacity></View></View>
+        {soundBlocked && current.update.mediaType === "video" && <TouchableOpacity onPress={() => { if (videoRef.current) { videoRef.current.muted = false; void videoRef.current.play().catch(() => undefined) } setMuted(false); setSoundBlocked(false) }} style={styles.soundHint}><Text style={styles.soundHintText}>Tap to turn on sound</Text></TouchableOpacity>}
         <View style={styles.viewerFooter}>
           {current.update.caption ? <View style={styles.captionShell}><Text style={styles.caption}>{current.update.caption}</Text></View> : null}
           <View style={styles.viewerVenueActions}>
@@ -551,13 +582,13 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
         <KeyboardAvoidingView enabled={placement !== "desktop"} behavior={Platform.OS === "ios" ? "padding" : Platform.OS === "android" ? "height" : undefined} style={[styles.keyboardComposer, placement === "desktop" ? styles.desktopKeyboardComposer : styles.mobileKeyboardComposer]}>
         <View style={[styles.composer, placement !== "desktop" && { height: composerHeight, maxHeight: composerHeight }, placement === "desktop" && { width: desktopComposerWidth }, placement === "desktop" && styles.desktopComposer]}>
           <View style={styles.composerHeader}>
-            <Text style={styles.composerTitle}>CREATE VIBE UPDATE</Text>
+            <Text style={styles.composerTitle}>{composerVenue?.venueSlug ? "CREATE VIBE UPDATE" : "SELECT A VENUE"}</Text>
             <TouchableOpacity onPress={closeComposer}><Ionicons name="close" color="#E7EEFF" size={24} /></TouchableOpacity>
           </View>
           <ScrollView ref={composerScrollRef} style={styles.composerScroll} contentContainerStyle={styles.composerBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScroll={(event) => { composerScrollOffset.current = event.nativeEvent.contentOffset.y }} scrollEventThrottle={16}>
             {composerVenue?.venueSlug ? <Text style={styles.composerVenue}>{composerVenue.venueName}</Text> : <View style={styles.venueSelectSection}>
               <TextInput value={venueSearch} onChangeText={setVenueSearch} placeholder="Search venues or locations" placeholderTextColor="#8294B4" accessibilityLabel="Search venues" style={styles.venueSearch} />
-              {matchingVenues.map((venue) => <TouchableOpacity key={venue.slug || venue.id} style={styles.pickerItem} onPress={() => setComposerVenue({ venueSlug: venue.slug || venue.id, venueName: venue.name, posterUrl: venue.backgroundImageUrl, ownerId: venue.ownerId, updates: cards.find((card) => card.venueSlug === (venue.slug || venue.id))?.updates || [] })}><Text style={styles.pickerText}>{venue.name}</Text><Ionicons name="chevron-forward" color="#75E9FF" size={18} /></TouchableOpacity>)}
+              {matchingVenues.map((venue) => <TouchableOpacity key={venue.slug || venue.id} style={styles.pickerItem} onPress={() => openMediaOptions({ venueSlug: venue.slug || venue.id, venueName: venue.name, posterUrl: venue.backgroundImageUrl, ownerId: venue.ownerId, updates: cards.find((card) => card.venueSlug === (venue.slug || venue.id))?.updates || [] })}><Text style={styles.pickerText}>{venue.name}</Text><Ionicons name="chevron-forward" color="#75E9FF" size={18} /></TouchableOpacity>)}
               {!matchingVenues.length && <View style={styles.venueEmpty}>
                 <Text style={styles.emptyRailText}>No matching venues in the selected country.</Text>
                 {(isAdmin || user?.userType === "club_owner") && <TouchableOpacity accessibilityRole="button" style={styles.venueAddLink} onPress={() => { setComposerVenue(null); setSourcePickerOpen(false); closePanel(); navigation.navigate("/profile/add-venue") }}><Ionicons name="add-circle-outline" size={18} color="#65E7FF" /><Text style={styles.venueAddLinkText}>Add venue</Text></TouchableOpacity>}
@@ -575,7 +606,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
                 </View>}
               </View>}
             </View>}
-            {trimCandidate ? <VideoTrimEditor candidate={trimCandidate} startSeconds={trimStartSeconds} endSeconds={trimEndSeconds} preparing={preparingMedia} onProgress={trimProgress} error={mediaError} onChange={(startSeconds, endSeconds) => { setTrimStartSeconds(startSeconds); setTrimEndSeconds(endSeconds); setMediaError(null) }} /> : previewUrl ? <View style={[styles.mediaPicker, styles.selectedMediaPicker, previewAspectRatio !== null ? { aspectRatio: previewAspectRatio, maxHeight: selectedMediaMaxHeight } : null]}>
+            {composerVenue?.venueSlug ? <>{trimCandidate ? <VideoTrimEditor candidate={trimCandidate} startSeconds={trimStartSeconds} endSeconds={trimEndSeconds} preparing={preparingMedia} onProgress={trimProgress} error={mediaError} onChange={(startSeconds, endSeconds) => { setTrimStartSeconds(startSeconds); setTrimEndSeconds(endSeconds); setMediaError(null) }} /> : previewUrl ? <View style={[styles.mediaPicker, styles.selectedMediaPicker, previewAspectRatio !== null ? { aspectRatio: previewAspectRatio, maxHeight: selectedMediaMaxHeight } : null]}>
               {contentType.startsWith("video/") ? React.createElement("video", { src: previewUrl, muted: true, controls: true, playsInline: true, preload: "metadata", style: styles.previewVideo as any }) : <Image source={{ uri: previewUrl }} style={styles.previewImage} resizeMode="contain" />}
               {composerMediaState === "preparing" && <View style={styles.preparingOverlay}><ActivityIndicator color="#63E9FF" /><Text style={styles.preparingText}>{trimProgress === null ? "Preparing media…" : `Trimming video ${Math.round(trimProgress * 100)}%`}</Text></View>}
             </View> : <TouchableOpacity style={styles.mediaPicker} onPress={() => { setSourceVenue(composerVenue); setMediaError(null); setComposerMediaState("picking"); setSourcePickerOpen(true) }} disabled={preparingMedia}>
@@ -586,6 +617,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
             <TextInput ref={captionInputRef} value={caption} onChangeText={setCaption} onFocus={() => { if (placement !== "desktop") setTimeout(revealCaptionInput, Platform.OS === "web" ? 180 : 320) }} maxLength={220} multiline placeholder="Add Caption..." placeholderTextColor="#7B859B" style={styles.captionInput} />
             <Text style={styles.characterCount}>{caption.length}/220</Text>
             <TouchableOpacity disabled={(!file && !trimCandidate) || !composerVenue?.venueSlug || publishing || preparingMedia} style={[styles.publishButton, ((!file && !trimCandidate) || !composerVenue?.venueSlug || publishing || preparingMedia) && styles.publishDisabled]} onPress={publish}>{publishing ? <ActivityIndicator color="#06101B" /> : <><Ionicons name="flash" size={18} color="#06101B" /><Text style={styles.publishText}>PUBLISH PULSE</Text></>}</TouchableOpacity>
+            </> : null}
           </ScrollView>
         </View>
         </KeyboardAvoidingView>
@@ -597,6 +629,8 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
 }
 
 const styles = StyleSheet.create({
+  soundHint: { position: "absolute", top: 110, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.7)" },
+  soundHintText: { color: "#FFF", fontSize: 12, fontWeight: "700" },
   mobileVenueRailSpacing: { paddingVertical: 1 },
   venueSearch: { minHeight: 48, paddingHorizontal: 14, color: "#E7F4FF", backgroundColor: "#11213A", borderWidth: 1, borderColor: "rgba(98,230,255,0.45)", borderRadius: 12 },
   venueEmpty: { padding: 16, gap: 10, alignItems: "center", backgroundColor: "#11213A", borderRadius: 12 },

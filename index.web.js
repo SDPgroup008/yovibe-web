@@ -8,6 +8,9 @@ import "./src/utils/url-polyfill"
 
 // Import and execute expo-polyfills
 import "./src/utils/expo-polyfills"
+import { preventIosInputZoom } from "./src/utils/preventIosInputZoom.web"
+
+preventIosInputZoom()
 
 // Register the service worker for PWA support
 if (typeof window !== "undefined" && "serviceWorker" in navigator) {
