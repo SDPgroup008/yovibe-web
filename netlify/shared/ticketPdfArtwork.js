@@ -38,13 +38,16 @@ async function dataUrlFromImageBytes(bytes, fallbackMime) {
   // resvg silently ignores embedded WebP; normalize it before inserting it
   // into the SVG. Limit decoded pixels and dimensions to bound memory use.
   if (mime === 'image/webp') {
+    let stage = 'load-converter';
     try {
       const sharp = require('sharp');
+      stage = 'convert-image';
       bytes = await sharp(bytes, { limitInputPixels: 20000000 }).resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
       mime = 'image/png';
       console.info('[TicketPdf] asset:webp-converted', { bytes: bytes.length });
     } catch (error) {
-      console.warn('[TicketPdf] asset:webp-conversion-failed', { code: error?.name || 'unknown' });
+      const message = String(error?.message || 'unknown').replace(/https?:\/\/\S+/gi, '[url]').replace(/(?:[A-Za-z]:\\|\/var\/task\/)[^\s'"\n]+/g, '[path]').slice(0, 500);
+      console.warn('[TicketPdf] asset:webp-conversion-failed', { stage, code: error?.code || error?.name || 'unknown', message });
       return null;
     }
   }
