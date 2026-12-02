@@ -158,13 +158,21 @@ function computeEmailLayout(W, H, isLandscape, rowCount, hasPoster) {
   const prevFixed = pad + (isLandscape ? 54 : 66) + gap + (isLandscape ? 50 : 58) + gap
     + (rowCount * (isLandscape ? 24 : 28) + (isLandscape ? 12 : 18)) + qrPad + (isLandscape ? 244 : 274);
   const heroBase = hasPoster ? Math.max(0, availY - 8 - prevFixed) : 0;
-  const heroH = hasPoster ? Math.round(heroBase * (4 / 3)) : 0;
+  // Landscape tickets have insufficient vertical space for a stacked poster.
+  // Use the free right column and reserve the left column for the ticket data.
+  const heroX = isLandscape ? Math.round(W * 0.56) : 0;
+  const heroW = isLandscape ? Math.max(0, W - heroX) : W;
+  const fixedContent = titleGap + titleH + gap + attendeeH + gap + detailsCardH + qrPad;
+  const heroH = !hasPoster ? 0 : isLandscape
+    ? Math.max(0, availY - 8)
+    : Math.max(0, Math.min(Math.round(heroBase * (4 / 3)), availY - 8 - fixedContent - 108));
 
   // QR panel takes whatever vertical space remains, keeping the QR large.
-  const nonQrFixed = heroH + titleGap + titleH + gap + attendeeH + gap + detailsCardH + qrPad;
+  const stackedHeroH = isLandscape ? 0 : heroH;
+  const nonQrFixed = stackedHeroH + fixedContent;
   const qrH = Math.max(64, availY - 8 - nonQrFixed);
 
-  let y = BRAND_H + heroH;
+  let y = BRAND_H + stackedHeroH;
   const titleY = y + titleGap;
   y = titleY + titleH;
   const attendeeY = y + gap;
@@ -175,10 +183,10 @@ function computeEmailLayout(W, H, isLandscape, rowCount, hasPoster) {
   const remainingH = H - FOOTER_H - qrY - 8;
   const panelH = Math.min(qrH, remainingH);
   // QR fills the panel (no label / ref text), using the freed space to enlarge it.
-  const qrFit = Math.max(64, Math.min(contentW, panelH) - 44);
+  const qrFit = Math.max(0, Math.min(contentW, panelH) - Math.min(44, Math.max(8, panelH * 0.2)));
 
   return { FOOTER_H, BRAND_H, pad, contentW, rowH, gap, detailsCardH,
-    titleH, attendeeH, qrH, qrPad, heroH, titleY, attendeeY, detailCardY, qrY, panelH, qrFit };
+    titleH, attendeeH, qrH, qrPad, heroX, heroW, heroH, titleY, attendeeY, detailCardY, qrY, panelH, qrFit };
 }
 
 function emailDetailRows(data, options) {
@@ -213,12 +221,13 @@ function renderDefaultSvg(data, options = {}) {
 
   const rows = emailDetailRows(data, options);
   const L = computeEmailLayout(W, H, isLandscape, rows.length, hasPoster);
-  const { pad, contentW, rowH, gap, heroH, titleY, attendeeY, detailCardY, qrY, panelH, qrFit } = L;
+  const { pad, contentW, rowH, gap, heroX, heroW, heroH, titleY, attendeeY, detailCardY, qrY, panelH, qrFit } = L;
   const gradientId = 'email-bg-' + Math.abs(W * 31 + H * 17);
   const heroClip = 'email-hero-' + Math.abs(W * 31 + H * 17);
 
   const hero = hasPoster ? `
-    <image href="${href(data.posterUrl)}" x="0" y="0" width="${W}" height="${heroH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${heroClip})"/>` : '';
+    <rect x="${heroX}" y="0" width="${heroW}" height="${heroH}" fill="${base}" stroke="${border}"/>
+    <image href="${href(data.posterUrl)}" x="${heroX}" y="0" width="${heroW}" height="${heroH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${heroClip})"/>` : '';
 
   const badgeLabel = ticketBadgeLabel(data).toUpperCase();
   const badgeW = Math.min(contentW, Math.max(96, badgeLabel.length * 8 + 30));
@@ -256,7 +265,7 @@ function renderDefaultSvg(data, options = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
     <defs>
       <linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${base}"/><stop offset="100%" stop-color="${accent}" stop-opacity="0.72"/></linearGradient>
-      <clipPath id="${heroClip}"><rect width="${W}" height="${heroH}" rx="0"/></clipPath>
+      <clipPath id="${heroClip}"><rect x="${heroX}" width="${heroW}" height="${heroH}" rx="0"/></clipPath>
     </defs>
     <rect width="${W}" height="${H}" fill="url(#${gradientId})"/>
     ${hero}
