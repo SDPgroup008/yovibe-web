@@ -76,6 +76,7 @@
     "react-native-screens": "~4.26.0",
     "react-native-web": "^0.21.2",
     "resend": "6.26.0",
+    "sharp": "0.32.6",
     "stream-browserify": "^3.0.0",
     "uuid": "^11.1.1"
   },

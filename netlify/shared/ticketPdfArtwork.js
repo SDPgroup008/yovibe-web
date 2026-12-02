@@ -31,10 +31,23 @@ function safeAssetKey(value) {
   return key;
 }
 
-function dataUrlFromImageBytes(bytes, fallbackMime) {
+async function dataUrlFromImageBytes(bytes, fallbackMime) {
   if (!bytes?.length || bytes.length > MAX_ARTWORK_BYTES) return null;
-  const mime = sniffImageMime(bytes) || String(fallbackMime || '').split(';')[0].toLowerCase();
+  let mime = sniffImageMime(bytes) || String(fallbackMime || '').split(';')[0].toLowerCase();
   if (!SAFE_ARTWORK_MIMES.has(mime)) return null;
+  // resvg silently ignores embedded WebP; normalize it before inserting it
+  // into the SVG. Limit decoded pixels and dimensions to bound memory use.
+  if (mime === 'image/webp') {
+    try {
+      const sharp = require('sharp');
+      bytes = await sharp(bytes, { limitInputPixels: 20000000 }).resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+      mime = 'image/png';
+      console.info('[TicketPdf] asset:webp-converted', { bytes: bytes.length });
+    } catch (error) {
+      console.warn('[TicketPdf] asset:webp-conversion-failed', { code: error?.name || 'unknown' });
+      return null;
+    }
+  }
   return `data:${mime};base64,${bytes.toString('base64')}`;
 }
 
@@ -50,7 +63,7 @@ async function readR2Image(kind, key, assetKind) {
     const bytes = object.Body?.transformToByteArray
       ? Buffer.from(await object.Body.transformToByteArray())
       : Buffer.from(await object.Body.transformToString('base64'), 'base64');
-    const result = dataUrlFromImageBytes(bytes, object.ContentType);
+    const result = await dataUrlFromImageBytes(bytes, object.ContentType);
     console.info('[TicketPdf] asset:r2-read', { asset: assetKind, storage: kind, bytes: bytes.length, detectedMime: sniffImageMime(bytes), declaredMime: String(object.ContentType || '').split(';')[0], accepted: !!result });
     return result;
   } finally {

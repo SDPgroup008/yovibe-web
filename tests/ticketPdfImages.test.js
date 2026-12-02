@@ -8,6 +8,7 @@ const QRCode = require('qrcode');
 const { PNG } = require('pngjs');
 const { renderTicketPng } = require('../netlify/shared/ticketPdfArtwork');
 const { getObject } = require('../netlify/shared/r2');
+const sharp = require('sharp');
 
 test('signed private QR and poster data are drawn into the ticket', async () => {
   const qr = await QRCode.toDataURL('https://example.com/ticket', { width: 200 });
@@ -51,6 +52,18 @@ test('loads the event poster from the configured public R2 bucket', async () => 
   expect(image.data[pixel]).toBeGreaterThan(240);
   expect(image.data[pixel + 1]).toBeLessThan(15);
   expect(getObject).toHaveBeenCalledWith('public', 'events/poster.png', expect.any(Object));
+});
+
+test.each(['portrait', 'landscape'])('renders WebP event poster in default %s artwork', async (orientation) => {
+  const poster = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#ff0000' } }).webp().toBuffer();
+  getObject.mockResolvedValueOnce({ ContentLength: poster.length, ContentType: 'image/webp', Body: { transformToByteArray: async () => poster } });
+  const qrCodeDataUrl = await QRCode.toDataURL('https://example.com/ticket');
+  const result = await renderTicketPng({ qrCodeDataUrl, posterUrl: 'https://media.example/events/poster.webp', ticketDesign: { orientation } });
+  const image = PNG.sync.read(result.bytes);
+  const pixel = (20 * image.width + (orientation === 'portrait' ? 20 : 800)) * 4;
+  expect(image.data[pixel]).toBeGreaterThan(230);
+  expect(image.data[pixel + 1]).toBeLessThan(30);
+  expect(image.data[pixel + 2]).toBeLessThan(30);
 });
 
 test.each([

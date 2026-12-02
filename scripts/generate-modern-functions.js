@@ -20,6 +20,9 @@ const hasLambdaHandler = (source) => /(?:exports\.handler|module\.exports\.handl
 if (process.platform === "linux" && !fs.existsSync(linuxResvgBinding)) {
   throw new Error(`Missing Netlify resvg runtime binding: ${linuxResvgBinding}`)
 }
+if (process.platform === "linux") {
+  try { require("sharp"); } catch (error) { throw new Error(`Ticket image conversion runtime unavailable: ${error.message}`) }
+}
 
 fs.rmSync(modernFunctionsDirectory, { recursive: true, force: true })
 fs.mkdirSync(modernFunctionsDirectory, { recursive: true })
@@ -50,7 +53,7 @@ for (const file of functionFiles) {
     bundle: true,
     platform: "node",
     format: "esm",
-    external: ["@resvg/resvg-js", "@resvg/resvg-js-linux-x64-gnu"],
+    external: ["@resvg/resvg-js", "@resvg/resvg-js-linux-x64-gnu", "sharp"],
     banner: {
       js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
     },
