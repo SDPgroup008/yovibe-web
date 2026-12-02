@@ -69,7 +69,7 @@ function aggregate(period, sessions, firstSeen, range) {
   const inBucket = buckets.map(() => new Set());
   const newInBucket = buckets.map(() => new Set());
   const returnInBucket = buckets.map(() => new Set());
-  const rangeVisitors = new Set(); const newRange = new Set(); const returningRange = new Set(); let unidentifiedSessions = 0; let durationTotal = 0; let durationCount = 0;
+  const rangeVisitors = new Set(); const newRange = new Set(); const returningRange = new Set(); const visitorCountries = new Map(); let unidentifiedSessions = 0; let durationTotal = 0; let durationCount = 0;
   for (const row of sessions) {
     const index = bucketIndex(period, row.start_time, range);
     if (index < 0 || index >= buckets.length) continue;
@@ -79,13 +79,21 @@ function aggregate(period, sessions, firstSeen, range) {
     const first = key ? firstSeen.get(key) : null;
     if (!key || !first) { unidentifiedSessions += 1; continue; }
     inBucket[index].add(key); rangeVisitors.add(key);
+    const previous = visitorCountries.get(key);
+    if (!previous || row.start_time > previous.time || (row.start_time === previous.time && String(row.id) > previous.id)) {
+      const countryCode = typeof row.country_code === 'string' && /^[A-Z]{2}$/.test(row.country_code) ? row.country_code : null;
+      visitorCountries.set(key, { time: row.start_time, id: String(row.id), countryCode });
+    }
     if (new Date(first) >= range.start && new Date(first) < range.end) newRange.add(key); else if (new Date(first) < range.start) returningRange.add(key);
     const bucketRangeStart = new Date(Math.max(bucketStart(period, index, range).getTime(), range.start.getTime()));
     if (new Date(first) >= bucketRangeStart && new Date(first) < bucketEnd(period, index, range)) newInBucket[index].add(key);
     else if (new Date(first) < bucketRangeStart) returnInBucket[index].add(key);
   }
   buckets.forEach((bucket, index) => { bucket.uniqueVisitors = inBucket[index].size; bucket.newVisitors = newInBucket[index].size; bucket.returningVisitors = returnInBucket[index].size; });
-  return { buckets, totals: { sessions: sessions.length, uniqueVisitors: rangeVisitors.size, newVisitors: newRange.size, returningVisitors: returningRange.size, unidentifiedSessions, averageDuration: durationCount ? durationTotal / durationCount : 0 } };
+  const countryCounts = new Map();
+  for (const visitor of visitorCountries.values()) countryCounts.set(visitor.countryCode, (countryCounts.get(visitor.countryCode) || 0) + 1);
+  const countries = [...countryCounts].map(([countryCode, visitors]) => ({ countryCode, visitors })).sort((a, b) => b.visitors - a.visitors || String(a.countryCode || '').localeCompare(String(b.countryCode || '')));
+  return { buckets, countries, totals: { sessions: sessions.length, uniqueVisitors: rangeVisitors.size, newVisitors: newRange.size, returningVisitors: returningRange.size, unidentifiedSessions, averageDuration: durationCount ? durationTotal / durationCount : 0 } };
 }
 function bucketStart(period, index, range) {
   const p = kampalaParts(range.start);
@@ -133,10 +141,11 @@ exports.handler = async (event) => {
     const period = body.period;
     if (!PERIODS.has(period)) return json(400, { error: 'A valid period is required' });
     const range = rangeFor(period);
-    const sessions = await paged(admin, 'analytics_sessions', 'start_time,canonical_visitor_key,duration', [
+    const sessions = await paged(admin, 'analytics_sessions', 'id,start_time,canonical_visitor_key,duration,country_code', [
       (query) => query.gte('start_time', range.start.toISOString()),
       (query) => query.lt('start_time', range.end.toISOString()),
       (query) => query.order('start_time', { ascending: true }),
+      (query) => query.order('id', { ascending: true }),
     ]);
     const data = aggregate(period, sessions, await visitorProfiles(admin, sessions.map((session) => session.canonical_visitor_key)), range);
     return json(200, { timezone: 'Africa/Kampala', period, range: { start: range.start.toISOString(), end: range.end.toISOString() }, ...data });
@@ -145,3 +154,5 @@ exports.handler = async (event) => {
     return json(error?.statusCode || 500, { error: 'Visitor analytics could not be loaded' });
   }
 };
+
+exports._aggregateVisitorAnalytics = aggregate;

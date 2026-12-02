@@ -125,6 +125,7 @@ const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = () => {
   const [monthlyVisitors, setMonthlyVisitors] = useState<any[]>([]);
   const [yearlyVisitors, setYearlyVisitors] = useState<any[]>([]);
   const [visitorTotals, setVisitorTotals] = useState<VisitorAnalyticsResponse['totals'] | null>(null);
+  const [countriesByPeriod, setCountriesByPeriod] = useState<Partial<Record<VisitorAnalyticsResponse['period'], VisitorAnalyticsResponse['countries']>>>({});
   const [granularError, setGranularError] = useState<string | null>(null);
 
   const [topReferrer] = useState('Direct / None');
@@ -197,7 +198,8 @@ const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = () => {
             if (m) setMonthlyVisitors(m);
             if (y) setYearlyVisitors(y);
             setVisitorTotals(visitor.totals);
-            cacheSet(granularKey, { h, d, w, m, y, totals: visitor.totals });
+            setCountriesByPeriod(current => ({ ...current, [period]: visitor.countries || [] }));
+            cacheSet(granularKey, { h, d, w, m, y, totals: visitor.totals, countries: visitor.countries || [] });
           } catch (error) {
             console.error('Admin analytics: failed to load visitor period', { period, error });
             setGranularError('Visitor data could not be loaded for this period. Try refreshing.');
@@ -209,7 +211,7 @@ const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = () => {
           } finally { setGranularLoading(false); }
         });
       }
-      const cachedG = cacheGet<{ h: any[] | null; d: any[] | null; w: any[] | null; m: any[] | null; y: any[] | null; totals?: VisitorAnalyticsResponse['totals'] }>(granularKey);
+      const cachedG = cacheGet<{ h: any[] | null; d: any[] | null; w: any[] | null; m: any[] | null; y: any[] | null; totals?: VisitorAnalyticsResponse['totals']; countries?: VisitorAnalyticsResponse['countries'] }>(granularKey);
       if (cachedG) {
         if (cachedG.h) setHourlyVisitors(cachedG.h);
         if (cachedG.d) setDailyVisitors(cachedG.d);
@@ -217,6 +219,7 @@ const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = () => {
         if (cachedG.m) setMonthlyVisitors(cachedG.m);
         if (cachedG.y) setYearlyVisitors(cachedG.y);
         if (cachedG.totals) setVisitorTotals(cachedG.totals);
+        if (cachedG.countries) setCountriesByPeriod(current => ({ ...current, [period]: cachedG.countries }));
       }
 
       // Frequent visitors (lightweight, always fresh)
@@ -513,6 +516,17 @@ const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = () => {
                   </View>
                 )}
 
+                <View style={st.countryCard}>
+                  <View style={st.cardHeader}><Ionicons name="earth-outline" size={21} color="#52E6FF" /><View><Text style={st.cardTitle}>Visitors by country</Text><Text style={st.countrySubtitle}>Unique visitors · latest detected location</Text></View></View>
+                  {granularError ? <Text style={st.emptyVisitorText}>{granularError}</Text> : !countriesByPeriod[selectedPeriod] ? <Text style={st.emptyVisitorText}>Loading country data…</Text> : countriesByPeriod[selectedPeriod]!.length === 0 ? <Text style={st.emptyVisitorText}>No identified visitors in this period.</Text> : countriesByPeriod[selectedPeriod]!.map((country) => {
+                    const total = countriesByPeriod[selectedPeriod]!.reduce((sum, item) => sum + item.visitors, 0);
+                    const percentage = total ? (country.visitors / total) * 100 : 0;
+                    let name = country.countryCode || 'Unknown';
+                    if (country.countryCode) { try { name = new Intl.DisplayNames(['en'], { type: 'region' }).of(country.countryCode) || country.countryCode; } catch {} }
+                    return <View key={country.countryCode || 'unknown'} style={st.countryRow}><View style={st.countryLabels}><Text style={st.countryName}>{name}{country.countryCode ? `  ·  ${country.countryCode}` : ''}</Text><Text style={st.countryCount}>{fmt(country.visitors)}  <Text style={st.countryPercent}>{Math.round(percentage)}%</Text></Text></View><View style={st.countryTrack}><View style={[st.countryFill, { width: `${percentage}%` }]} /></View></View>;
+                  })}
+                  <Text style={st.countrySubtitle}>Unknown includes visitors whose country was not recorded.</Text>
+                </View>
                 {/* Frequent Visitors */}
                 {frequentVisitors.length > 0 && (
                   <View style={st.card}>
@@ -642,6 +656,15 @@ const st = StyleSheet.create({
   tableRow: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)' },
   tdText: { color: '#CCC', fontSize: 12 },
   frequentRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)' },
+  countryCard: { backgroundColor: '#111a29', borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: 'rgba(82,230,255,0.22)' },
+  countrySubtitle: { color: '#8498aa', fontSize: 11, marginTop: 4 },
+  countryRow: { marginBottom: 14 },
+  countryLabels: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 },
+  countryName: { color: '#eaf7ff', fontSize: 13, fontWeight: '600', flexShrink: 1 },
+  countryCount: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  countryPercent: { color: '#79b8c6', fontSize: 11, fontWeight: '500' },
+  countryTrack: { height: 6, borderRadius: 4, backgroundColor: '#253444', overflow: 'hidden' },
+  countryFill: { height: 6, borderRadius: 4, backgroundColor: '#39d6ee' },
 });
 
 export default AdminDashboardScreen;

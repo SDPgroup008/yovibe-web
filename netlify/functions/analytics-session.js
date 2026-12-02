@@ -72,6 +72,12 @@ exports.handler = async (event) => {
       p_user_agent: String(event.headers?.['user-agent'] || '').slice(0, 512) || null,
     });
     if (error) throw error;
+    const countryCode = typeof body.countryCode === 'string' ? body.countryCode.toUpperCase() : '';
+    if (/^[A-Z]{2}$/.test(countryCode)) {
+      const { error: countryError } = await admin.from('analytics_sessions').update({ country_code: countryCode })
+        .eq('id', data).eq('canonical_visitor_key', canonicalVisitorKey);
+      if (countryError) console.warn('analytics-session country update failed', countryError.code || 'unknown');
+    }
     return response(200, { sessionId: data, canonicalVisitorKey });
   } catch (error) {
     console.error('analytics-session failed', error?.message || error);
