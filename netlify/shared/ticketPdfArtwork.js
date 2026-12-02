@@ -38,16 +38,21 @@ function dataUrlFromImageBytes(bytes, fallbackMime) {
   return `data:${mime};base64,${bytes.toString('base64')}`;
 }
 
-async function readR2Image(kind, key) {
+async function readR2Image(kind, key, assetKind) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), ARTWORK_TIMEOUT_MS);
   try {
     const object = await getObject(kind, key, { abortSignal: controller.signal });
-    if (Number(object.ContentLength || 0) > MAX_ARTWORK_BYTES) return null;
+    if (Number(object.ContentLength || 0) > MAX_ARTWORK_BYTES) {
+      console.warn('[TicketPdf] asset:too-large', { asset: assetKind, bytes: Number(object.ContentLength), limit: MAX_ARTWORK_BYTES });
+      return null;
+    }
     const bytes = object.Body?.transformToByteArray
       ? Buffer.from(await object.Body.transformToByteArray())
       : Buffer.from(await object.Body.transformToString('base64'), 'base64');
-    return dataUrlFromImageBytes(bytes, object.ContentType);
+    const result = dataUrlFromImageBytes(bytes, object.ContentType);
+    console.info('[TicketPdf] asset:r2-read', { asset: assetKind, storage: kind, bytes: bytes.length, detectedMime: sniffImageMime(bytes), declaredMime: String(object.ContentType || '').split(';')[0], accepted: !!result });
+    return result;
   } finally {
     clearTimeout(timeout);
   }
@@ -322,7 +327,7 @@ function renderSvg(data, options = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${base}"/><stop offset="100%" stop-color="${accent}" stop-opacity=".72"/></linearGradient><clipPath id="posterClip"><rect width="${poster.width}" height="${poster.height}" rx="10"/></clipPath><filter id="titleShadow" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000000" flood-opacity=".75"/></filter></defs>${bg}<rect width="${W}" height="${H}" fill="#000000" opacity="${layout.isUploadBg ? 0 : .16}"/><g${g(poster)}>${posterImage}</g><g${g(title)}>${text(16, 34, data.eventName, Math.max(16, Math.min(30, title.height / 3)), primary, 800, 'start', 'url(#titleShadow)')}<rect x="16" y="${title.height - 28}" width="${badgeW}" height="20" rx="10" fill="${accent}"/>${text(badgeW / 2 + 16, title.height - 14, badgeLabel, 10, '#fff', 700, 'middle')}</g><g${g(info)}><rect width="${info.width}" height="${info.height}" rx="10" fill="#000" opacity=".48" stroke="${border}"/>${rows.map((r, i) => `${text(16, 22 + i * rowH, r[0], 9, secondary, 700)}${text(16, 36 + i * rowH, r[1], 12, primary, 600)}`).join('')}</g><g${g(qr)}><rect width="${qr.width}" height="${qr.height}" rx="12" fill="${qrBg}" stroke="${accent}" stroke-width="2"/>${qrImage}${text(qr.width / 2, qr.height - 20, data.ticketRef, 10, accent, 700, 'middle')}</g><rect x="0" y="${H - 34}" width="${W}" height="34" fill="#000" opacity=".55"/>${text(18, H - 13, 'YOVIBE', 10, accent, 700)}${text(W - 18, H - 13, data.ticketRef, 10, secondary, 500, 'end')}</svg>`;
 }
 
-async function asData(value) {
+async function asData(value, assetKind) {
   if (!value) return null;
   // Already a data URL: re-label it when the declared MIME mismatches the real
   // bytes (e.g. a background stored as data:image/png whose bytes are JPEG), so
@@ -338,9 +343,9 @@ async function asData(value) {
   const privateKey = privateKeyFromReference(value);
   if (privateKey) {
     try {
-      return await readR2Image('private', privateKey);
+      return await readR2Image('private', privateKey, assetKind);
     } catch (error) {
-      console.warn(`asData: private asset read failed for ${privateKey}: ${error.message || error}`);
+      console.warn('[TicketPdf] asset:r2-error', { asset: assetKind, storage: 'private', code: error?.name || 'unknown' });
       return null;
     }
   }
@@ -349,17 +354,19 @@ async function asData(value) {
     const signed = await readSignedPrivateImage(value);
     if (signed) return signed;
   } catch (error) {
-    console.warn('Ticket PDF: signed private image could not be read');
+    console.warn('[TicketPdf] asset:signed-read-error', { asset: assetKind, code: error?.name || 'unknown' });
   }
   const publicKey = publicR2KeyFromUrl(value);
   if (!publicKey) {
-    console.warn('asData: rejected non-public-R2 artwork reference');
+    let host = null;
+    try { host = new URL(value).hostname; } catch {}
+    console.warn('[TicketPdf] asset:unrecognized-url', { asset: assetKind, host, hasPublicUrl: !!process.env.R2_PUBLIC_URL, hasExpoPublicUrl: !!process.env.EXPO_PUBLIC_R2_PUBLIC_URL, hasNextPublicUrl: !!process.env.NEXT_PUBLIC_R2_PUBLIC_URL });
     return null;
   }
   try {
-    return await readR2Image('public', publicKey);
+    return await readR2Image('public', publicKey, assetKind);
   } catch (error) {
-    console.warn(`asData: public asset read failed for ${publicKey}: ${error.message || error}`);
+    console.warn('[TicketPdf] asset:r2-error', { asset: assetKind, storage: 'public', code: error?.name || 'unknown' });
     return null;
   }
 }
@@ -367,13 +374,20 @@ async function asData(value) {
 async function renderTicketPng(data, options = {}) {
   if (!data.qrCodeDataUrl) throw new Error('Ticket QR image is unavailable');
   let svg = renderSvg(data, options);
-  for (const asset of [data.qrCodeDataUrl, data.posterUrl, data.ticketDesign?.background_url].filter(Boolean)) {
-    const embedded = await asData(asset);
-    if (!embedded && asset === data.qrCodeDataUrl) throw new Error('Ticket QR image is unavailable');
-    if (!embedded && asset === data.posterUrl) console.warn('Ticket PDF: poster image unavailable; using fallback');
+  const design = data.ticketDesign || {};
+  const layout = computeTicketLayout(design, { hasPoster: !!data.posterUrl });
+  const defaultDesign = !(design.source === 'upload' && design.background_url);
+  const hero = defaultDesign ? computeEmailLayout(layout.pageWidth, layout.pageHeight, layout.isLandscape, emailDetailRows(data, {}).length, !!data.posterUrl) : null;
+  console.info('[TicketPdf] render:start', { hasPoster: !!data.posterUrl, hasQr: !!data.qrCodeDataUrl, design: defaultDesign ? 'default' : 'custom', orientation: layout.isLandscape ? 'landscape' : 'portrait', width: layout.pageWidth, height: layout.pageHeight, posterWidth: hero?.heroW ?? null, posterHeight: hero?.heroH ?? null });
+  for (const [assetKind, asset] of [['qr', data.qrCodeDataUrl], ['poster', data.posterUrl], ['background', design.background_url]]) {
+    if (!asset) continue;
+    const embedded = await asData(asset, assetKind);
+    const matched = svg.includes(`href="${href(asset)}"`);
+    console.info('[TicketPdf] asset:resolved', { asset: assetKind, embedded: !!embedded, matched });
+    if (!embedded && assetKind === 'qr') throw new Error('Ticket QR image is unavailable');
+    if (!embedded && assetKind === 'poster') console.warn('[TicketPdf] poster:unavailable');
     svg = svg.replaceAll(`href="${href(asset)}"`, `href="${embedded || TRANSPARENT_PIXEL}"`);
   }
-  const layout = computeTicketLayout(data.ticketDesign || {}, { hasPoster: !!data.posterUrl });
   return {
     bytes: new Resvg(svg, {
       fitTo: { mode: 'original' },

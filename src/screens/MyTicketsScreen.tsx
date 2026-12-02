@@ -171,8 +171,10 @@ const MyTicketsScreen: React.FC = () => {
       const fee = event?.entryFees?.find((f: any) => f.name === ticket.entryFeeType)
       const design = fee?.ticketDesign || event?.ticket_design
       const isCustomUpload = design?.source === "upload" && !!design?.background_url
+      console.info("[TicketView] event:loaded", { found: !!event, hasPoster: !!event?.posterImageUrl, design: isCustomUpload ? "custom" : "default", orientation: design?.orientation || "default" })
       setSelectedTicketSvg(await renderCanonicalTicketSvgWithEmbeddedAssets(ticket, event || undefined, undefined, { posterOverlay: isCustomUpload }))
-    } catch {
+    } catch (error) {
+      console.warn("[TicketView] render:fallback", { errorName: error instanceof Error ? error.name : "unknown" })
       setSelectedEvent(null)
       setSelectedTicketSvg(await renderCanonicalTicketSvgWithEmbeddedAssets(ticket, undefined, undefined, { posterOverlay: false }))
     }

@@ -459,10 +459,21 @@ export async function renderCanonicalTicketSvgWithEmbeddedAssets(ticket: Ticket,
   const assets = [ticket.qrCodeDataUrl, designOverride?.background_url || resolveTicketDesign(event, ticket).background_url]
     .filter((value): value is string => !!value && !value.startsWith("data:"))
 
+  const qr = ticket.qrCodeDataUrl || ""
+  console.info("[TicketView] render:start", { hasQr: !!qr, qrSource: !qr ? "missing" : qr.startsWith("data:") ? "embedded" : qr.startsWith("r2-private://") ? "private-reference" : /^https?:\/\//i.test(qr) ? "remote-url" : "other", hasPoster: !!event?.posterImageUrl, externalAssets: assets.length })
+
   for (const asset of Array.from(new Set(assets))) {
+    const kind = asset === qr ? "qr" : "background"
     try {
+      if (asset.startsWith("r2-private://")) {
+        console.warn("[TicketView] asset:unresolved-private-reference", { kind })
+        continue
+      }
       const response = await fetch(asset)
-      if (!response.ok) continue
+      if (!response.ok) {
+        console.warn("[TicketView] asset:http-error", { kind, status: response.status })
+        continue
+      }
       const blob = await response.blob()
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()
@@ -476,9 +487,11 @@ export async function renderCanonicalTicketSvgWithEmbeddedAssets(ticket: Ticket,
       const payloadIndex = dataUrl.indexOf(",")
       const embeddedUrl = payloadIndex >= 0 ? `data:${mime};base64,${dataUrl.slice(payloadIndex + 1)}` : dataUrl
       const escaped = xmlUrl(asset)
+      const matched = svg.includes(`href="${escaped}"`)
       svg = svg.split(`href="${escaped}"`).join(`href="${embeddedUrl}"`)
+      console.info("[TicketView] asset:embedded", { kind, matched, bytes: blob.size, mime })
     } catch (error) {
-      console.warn("Ticket asset could not be embedded", asset, error)
+      console.warn("[TicketView] asset:fetch-failed", { kind, errorName: error instanceof Error ? error.name : "unknown" })
     }
   }
   return svg

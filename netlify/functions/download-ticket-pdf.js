@@ -7,6 +7,7 @@ exports.handler = async (event) => {
 
   try {
     const input = JSON.parse(event.body || "{}");
+    console.info('[TicketPdf] request', { source: 'download', hasPoster: !!input.posterUrl, hasQr: !!input.qrCodeDataUrl });
     const required = ["eventName", "ticketType", "date", "time", "ticketRef", "qrCodeDataUrl"];
     const missing = required.filter((key) => !input[key]);
     if (missing.length) {

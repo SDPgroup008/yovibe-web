@@ -2109,8 +2109,9 @@ async addEvent(eventData: Omit<Event, "id" | "slug">): Promise<string> {
             });
             const payload = await response.json();
             if (response.ok && payload.url) ticket.qrCodeDataUrl = payload.url;
+            else console.warn('[TicketView] qr:authorization-failed', { status: response.status, hasUrl: !!payload.url });
           } catch (error) {
-            console.warn('Unable to load private QR asset:', error);
+            console.warn('[TicketView] qr:authorization-error', { errorName: error instanceof Error ? error.name : 'unknown' });
           }
         }));
       }

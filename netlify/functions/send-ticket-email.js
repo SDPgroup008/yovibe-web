@@ -829,6 +829,7 @@ exports.handler = async function (event) {
   });
 
   try {
+    console.info('[TicketPdf] request', { source: 'email', hasPoster: !!posterUrl, hasQr: !!qrCodeDataUrl });
     pdfBytes = await buildTicketPdf({
       eventName,
       ticketType,
