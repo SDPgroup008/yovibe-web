@@ -40,14 +40,14 @@ function usePulse(active: boolean) {
   return pulse
 }
 
-function PulseGlyph({ active, iconSize, direction = "down", upright = false }: { active: boolean; iconSize: number; direction?: "down" | "right"; upright?: boolean }) {
+function PulseGlyph({ active, iconSize, direction = "down", upright = false, hintGlow = false }: { active: boolean; iconSize: number; direction?: "down" | "right"; upright?: boolean; hintGlow?: boolean }) {
   const pulse = usePulse(active)
-  const color = active ? pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: ["#35D8FF", "#B15CFF", "#2EF2B1"] }) : "#697386"
+  const color = active ? pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: ["#35D8FF", "#B15CFF", "#2EF2B1"] }) : hintGlow ? "#80EFFF" : "#697386"
   const lineLength = iconSize * 1.16
   const [leftRotation, rightRotation] = upright ? ["27deg", "-27deg"] : ["-27deg", "27deg"]
   return <View style={{ width: iconSize * 2, height: iconSize, alignItems: "center", justifyContent: "center", transform: [{ rotate: direction === "right" ? "90deg" : "0deg" }] }}>
-    <Animated.View style={[styles.chevronLine, { width: lineLength, backgroundColor: color, shadowColor: active ? "#49CFFF" : "transparent", left: iconSize * 0.03, transform: [{ rotate: leftRotation }] }]} />
-    <Animated.View style={[styles.chevronLine, { width: lineLength, backgroundColor: color, shadowColor: active ? "#A463FF" : "transparent", right: iconSize * 0.03, transform: [{ rotate: rightRotation }] }]} />
+    <Animated.View style={[styles.chevronLine, { width: lineLength, backgroundColor: color, shadowColor: active || hintGlow ? "#49CFFF" : "transparent", shadowOpacity: hintGlow ? 0.9 : 0.45, shadowRadius: hintGlow ? 8 : 2, left: iconSize * 0.03, transform: [{ rotate: leftRotation }] }]} />
+    <Animated.View style={[styles.chevronLine, { width: lineLength, backgroundColor: color, shadowColor: active || hintGlow ? "#A463FF" : "transparent", shadowOpacity: hintGlow ? 0.9 : 0.45, shadowRadius: hintGlow ? 8 : 2, right: iconSize * 0.03, transform: [{ rotate: rightRotation }] }]} />
   </View>
 }
 
@@ -256,7 +256,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
     let reduceMotionEnabled = false
     let hideTimer: ReturnType<typeof setTimeout> | undefined
     const elapsed = Date.now() - HINT_START
-    if (hintDismissed || elapsed >= 10_000) return
+    if (hintDismissed || elapsed >= 15_000) return
     const showTimer = setTimeout(() => {
       if (!active || hintDismissed || hintDismissedRef.current) return
       setHintVisible(true)
@@ -271,7 +271,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
       hideTimer = setTimeout(() => {
         hintDismissed = true
         Animated.timing(hintOpacity, { toValue: 0, duration: reduceMotionEnabled ? 0 : 200, useNativeDriver: USE_NATIVE_DRIVER }).start(({ finished }) => { if (finished && active) setHintVisible(false) })
-      }, Math.max(0, 10_000 - (Date.now() - HINT_START)))
+      }, Math.max(0, 15_000 - (Date.now() - HINT_START)))
     }, Math.max(0, 5_000 - elapsed))
     return () => { active = false; clearTimeout(showTimer); if (hideTimer) clearTimeout(hideTimer); hintOpacity.stopAnimation() }
   }, [hintOpacity])
@@ -615,8 +615,8 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
           {!cards.length && <View style={styles.emptyRail}><Ionicons name="pulse-outline" size={21} color="#6B7C98" /><Text style={styles.emptyRailText}>No live venue updates yet</Text></View>}
         </ScrollView>}
       </Animated.View>}
-      <Animated.View pointerEvents={panelMounted ? "none" : "auto"} style={{ opacity: triggerOpacity }}><TouchableOpacity style={styles.trigger} onPress={openPanel} accessibilityLabel="Open Vibe Pulse"><PulseGlyph active={unseenVenueCount > 0} iconSize={iconSize} direction={placement === "desktop" ? "right" : "down"} /></TouchableOpacity></Animated.View>
-      {hintVisible && !panelMounted && !viewer && !composerVenue && !pendingPublish && <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.discoveryHint, placement === "mobile" ? { left: Math.max(0, Math.min(iconSize + 6, width / 2 + iconSize - 148)), bottom: iconSize + 8 } : { left: iconSize * 2 - 4, top: -5 }, { opacity: hintOpacity }]}>
+      <Animated.View pointerEvents={panelMounted ? "none" : "auto"} style={{ opacity: triggerOpacity }}><TouchableOpacity style={styles.trigger} onPress={openPanel} accessibilityLabel="Open Vibe Pulse"><PulseGlyph active={unseenVenueCount > 0} hintGlow={hintVisible && !panelMounted && !viewer && !composerVenue && !pendingPublish} iconSize={iconSize} direction={placement === "desktop" ? "right" : "down"} /></TouchableOpacity></Animated.View>
+      {hintVisible && !panelMounted && !viewer && !composerVenue && !pendingPublish && <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.discoveryHint, placement === "mobile" ? { left: Math.max(8 - width / 2 + iconSize, iconSize - 148), bottom: iconSize + 15 } : { left: iconSize * 2 + 6, top: -5 }, { opacity: hintOpacity }]}>
         <Text style={styles.discoveryHintText}>Share your vibe</Text>
         <View style={[styles.discoveryHintPointer, placement === "desktop" ? styles.discoveryHintPointerLeft : styles.discoveryHintPointerDown]} />
       </Animated.View>}
@@ -710,9 +710,9 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
 const styles = StyleSheet.create({
   discoveryHint: { position: "absolute", width: 140, minHeight: 34, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: "#10283B", borderWidth: 1, borderColor: "rgba(101,231,255,0.7)", alignItems: "center", justifyContent: "center", zIndex: 1001, shadowColor: "#49CFFF", shadowOpacity: 0.2, shadowRadius: 6, elevation: 5 },
   discoveryHintText: { color: "#E4F9FF", fontWeight: "800", fontSize: 12 },
-  discoveryHintPointer: { position: "absolute", width: 9, height: 9, backgroundColor: "#10283B", borderColor: "rgba(101,231,255,0.7)", transform: [{ rotate: "45deg" }] },
-  discoveryHintPointerDown: { bottom: -5, left: 13, borderRightWidth: 1, borderBottomWidth: 1 },
-  discoveryHintPointerLeft: { left: -5, top: 12, borderLeftWidth: 1, borderBottomWidth: 1 },
+  discoveryHintPointer: { position: "absolute", backgroundColor: "rgba(101,231,255,0.8)" },
+  discoveryHintPointerDown: { width: 2, height: 21, bottom: -19, right: -2, transform: [{ rotate: "-35deg" }] },
+  discoveryHintPointerLeft: { width: 18, height: 2, left: -18, top: 16 },
   deleteOverlay: { ...StyleSheet.absoluteFill, zIndex: 20, backgroundColor: "rgba(0,0,0,0.76)", alignItems: "center", justifyContent: "center", padding: 24 },
   deleteDialog: { width: "100%", maxWidth: 400, borderRadius: 18, padding: 20, backgroundColor: "#101D31", borderWidth: 1, borderColor: "#34506B", gap: 12 },
   deleteTitle: { color: "#F4F8FF", fontSize: 18, fontWeight: "800" },
