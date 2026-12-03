@@ -21,6 +21,15 @@ export const DISCOVERY_COUNTRIES = [
 export type CountryCode = typeof DISCOVERY_COUNTRIES[number]['code'];
 export type CountrySelection = CountryCode | 'ALL';
 
+// Countries with active YoVibe pawaPay wallets; discovery/payment configuration
+// elsewhere remains independent of the selector's current event availability.
+export const WALLET_COUNTRIES: readonly CountryCode[] = ['BJ', 'CM', 'CI', 'CD', 'GA', 'KE', 'CG', 'RW', 'SN', 'SL', 'UG', 'ZM'];
+
+export function eligibleWalletCountries(eventCountries: readonly string[]): CountryCode[] {
+  const present = new Set(eventCountries);
+  return WALLET_COUNTRIES.filter(code => present.has(code));
+}
+
 export function parseEntryFee(value: unknown): number {
   const match = /^(?:[A-Z]{3}\s*)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?$/i.exec(String(value ?? '').trim());
   return match ? Number(match[1]!.replace(/,/g, '') + (match[2] || '')) : NaN;

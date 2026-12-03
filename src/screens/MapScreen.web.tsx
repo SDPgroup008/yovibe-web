@@ -200,7 +200,9 @@ const CountryDropdown: React.FC<{
   open: boolean
   onToggle: () => void
   disabled?: boolean
-}> = ({ selected, onSelect, open, onToggle, disabled = false }) => {
+  eligibleCountries: readonly string[]
+  availability: 'loading' | 'ready' | 'error'
+}> = ({ selected, onSelect, open, onToggle, disabled = false, eligibleCountries, availability }) => {
   const current = COUNTRY_BOUNDS.find((c) => c.code === selected) || COUNTRY_BOUNDS[0]
   return (
     <View>
@@ -219,7 +221,9 @@ const CountryDropdown: React.FC<{
       {open && (
         <DropdownPanel align="right" onClose={onToggle}>
           <ScrollView style={styles.countryList} showsVerticalScrollIndicator={false}>
-            {COUNTRY_BOUNDS.filter((c) => c.code === 'ALL' || isDiscoveryCountry(c.code)).map((c) => (
+            {availability !== 'ready' && <Text style={styles.countryItemText}>{availability === 'loading' ? 'Updating available countries…' : 'Country availability is unavailable.'}</Text>}
+            {availability === 'ready' && eligibleCountries.length === 0 && <Text style={styles.countryItemText}>No countries have upcoming events yet.</Text>}
+            {COUNTRY_BOUNDS.filter((c) => c.code === 'ALL' || eligibleCountries.includes(c.code)).map((c) => (
               <TouchableOpacity
                 key={c.code}
                 style={[styles.countryItem, c.code === selected && styles.countryItemSelected]}
@@ -310,7 +314,7 @@ const MapScreen: React.FC<MapScreenProps> = ({ navigation, route }) => {
   const [searchQuery, setSearchQuery] = useState("")
   const [showSearch, setShowSearch] = useState(false)
   const [showList, setShowList] = useState(false)
-  const { country: selectedCountry, selectCountry } = useCountry()
+  const { country: selectedCountry, selectCountry, eligibleCountries, availability, refreshCountries } = useCountry()
   const { user } = useAuth()
   const canSelectCountry = user?.userType === "admin"
   const [selectedCity, setSelectedCity] = useState<string>("Kampala")
@@ -550,7 +554,7 @@ const MapScreen: React.FC<MapScreenProps> = ({ navigation, route }) => {
 
   // Selecting a country: populate cities, default to the capital, zoom to it.
   const handleCountrySelect = (code: string) => {
-    if (code !== 'ALL' && !isDiscoveryCountry(code)) return
+    if (code !== 'ALL' && (!isDiscoveryCountry(code) || !eligibleCountries.includes(code))) return
     selectCountry(code)
     const cities = CITY_LOOKUP[code] || []
     const capital = cities.find((c) => c.capital) || cities[0]
@@ -783,6 +787,8 @@ const MapScreen: React.FC<MapScreenProps> = ({ navigation, route }) => {
                   open={openDropdown === "country"}
                   onToggle={() => setOpenDropdown(openDropdown === "country" ? null : "country")}
                   disabled={!canSelectCountry}
+                  eligibleCountries={eligibleCountries}
+                  availability={availability}
                 />
               </View>
               {selectedVenue ? (
@@ -887,6 +893,8 @@ const MapScreen: React.FC<MapScreenProps> = ({ navigation, route }) => {
                 open={openDropdown === "country"}
                 onToggle={() => setOpenDropdown(openDropdown === "country" ? null : "country")}
                 disabled={!canSelectCountry}
+                eligibleCountries={eligibleCountries}
+                availability={availability}
               />
             </View>
 
@@ -979,7 +987,7 @@ const MapScreen: React.FC<MapScreenProps> = ({ navigation, route }) => {
                     refreshControl={
                       <RefreshControl
                         refreshing={refreshing}
-                        onRefresh={onRefresh}
+                        onRefresh={() => { void Promise.all([onRefresh(), refreshCountries()]) }}
                         colors={["#2196F3"]}
                         tintColor="#2196F3"
                       />

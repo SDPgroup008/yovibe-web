@@ -16,6 +16,12 @@ export interface CacheSnapshot<T> {
 
 class Cache {
   private cache = new Map<string, CacheEntry<any>>();
+  private eventListeners = new Set<() => void>();
+
+  onEventInvalidated(listener: () => void): () => void {
+    this.eventListeners.add(listener);
+    return () => { this.eventListeners.delete(listener); };
+  }
 
   /**
    * Get data from cache if it exists and hasn't expired
@@ -72,6 +78,7 @@ class Cache {
     this.deleteMatching(`${CACHE_KEYS.EVENTS}:`);
     this.delete(CACHE_KEYS.VENUE_EVENT_SLUGS);
     this.deleteMatching(`${CACHE_KEYS.VENUE_EVENT_SLUGS}:`);
+    this.eventListeners.forEach(listener => listener());
   }
 
   invalidateVenue(venueId: string): void {

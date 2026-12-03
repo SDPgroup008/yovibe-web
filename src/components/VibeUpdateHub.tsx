@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from "react-native"
+import { AccessibilityInfo, ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useNavigation as useUrlNavigation } from "../utils/URLRouter"
 import { useAuth } from "../contexts/AuthContext"
@@ -17,6 +17,8 @@ type ComposerMediaState = "idle" | "picking" | "preparing" | "ready" | "error"
 type PendingVibePublish = { venue: VibeUpdateVenue; mediaType: "image" | "video"; previewUrl: string; startSeconds?: number; endSeconds?: number; caption: string }
 const IMAGE_DURATION_MS = 5000
 const USE_NATIVE_DRIVER = Platform.OS !== "web"
+const HINT_START = Date.now()
+let hintDismissed = false
 
 function vibeMediaDiagnosticsEnabled() {
   if (Platform.OS !== "web" || typeof window === "undefined") return false
@@ -203,6 +205,9 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const [visualViewportHeight, setVisualViewportHeight] = useState(() => typeof window !== "undefined" ? window.visualViewport?.height || window.innerHeight : height)
   const [panelMounted, setPanelMounted] = useState(false)
   const panelMotion = useRef(new Animated.Value(0)).current
+  const [hintVisible, setHintVisible] = useState(false)
+  const hintOpacity = useRef(new Animated.Value(0)).current
+  const hintDismissedRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [venues, setVenues] = useState<Venue[]>([])
   const [venueSearch, setVenueSearch] = useState("")
@@ -247,6 +252,31 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const composerScrollOffset = useRef(0)
 
   useEffect(() => {
+    let active = true
+    let reduceMotionEnabled = false
+    let hideTimer: ReturnType<typeof setTimeout> | undefined
+    const elapsed = Date.now() - HINT_START
+    if (hintDismissed || elapsed >= 10_000) return
+    const showTimer = setTimeout(() => {
+      if (!active || hintDismissed || hintDismissedRef.current) return
+      setHintVisible(true)
+      const reduced = Platform.OS === "web" && typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+      reduceMotionEnabled = Boolean(reduced)
+      if (reduced) hintOpacity.setValue(1)
+      else void AccessibilityInfo.isReduceMotionEnabled().catch(() => false).then((reduceMotion) => {
+        if (!active || hintDismissed || hintDismissedRef.current) return
+        reduceMotionEnabled = reduceMotion
+        Animated.timing(hintOpacity, { toValue: 1, duration: reduceMotion ? 0 : 200, useNativeDriver: USE_NATIVE_DRIVER }).start()
+      })
+      hideTimer = setTimeout(() => {
+        hintDismissed = true
+        Animated.timing(hintOpacity, { toValue: 0, duration: reduceMotionEnabled ? 0 : 200, useNativeDriver: USE_NATIVE_DRIVER }).start(({ finished }) => { if (finished && active) setHintVisible(false) })
+      }, Math.max(0, 10_000 - (Date.now() - HINT_START)))
+    }, Math.max(0, 5_000 - elapsed))
+    return () => { active = false; clearTimeout(showTimer); if (hideTimer) clearTimeout(hideTimer); hintOpacity.stopAnimation() }
+  }, [hintOpacity])
+
+  useEffect(() => {
     if (Platform.OS !== "web" || placement === "desktop" || typeof window === "undefined") return
     const viewport = window.visualViewport
     const updateHeight = () => setVisualViewportHeight(viewport?.height || window.innerHeight)
@@ -289,9 +319,14 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
 
   const openPanel = useCallback(() => {
     if (panelMounted) return
+    hintDismissed = true
+    hintDismissedRef.current = true
+    hintOpacity.stopAnimation()
+    hintOpacity.setValue(0)
+    setHintVisible(false)
     setPanelMounted(true)
     requestAnimationFrame(() => Animated.spring(panelMotion, { toValue: 1, useNativeDriver: USE_NATIVE_DRIVER, tension: 80, friction: 12 }).start())
-  }, [panelMounted, panelMotion])
+  }, [panelMounted, panelMotion, hintOpacity])
   const closePanel = useCallback(() => {
     Animated.timing(panelMotion, { toValue: 0, duration: 220, useNativeDriver: USE_NATIVE_DRIVER }).start(({ finished }) => { if (finished) setPanelMounted(false) })
   }, [panelMotion])
@@ -581,6 +616,10 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
         </ScrollView>}
       </Animated.View>}
       <Animated.View pointerEvents={panelMounted ? "none" : "auto"} style={{ opacity: triggerOpacity }}><TouchableOpacity style={styles.trigger} onPress={openPanel} accessibilityLabel="Open Vibe Pulse"><PulseGlyph active={unseenVenueCount > 0} iconSize={iconSize} direction={placement === "desktop" ? "right" : "down"} /></TouchableOpacity></Animated.View>
+      {hintVisible && !panelMounted && !viewer && !composerVenue && !pendingPublish && <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.discoveryHint, placement === "mobile" ? { left: Math.max(0, Math.min(iconSize + 6, width / 2 + iconSize - 148)), bottom: iconSize + 8 } : { left: iconSize * 2 - 4, top: -5 }, { opacity: hintOpacity }]}>
+        <Text style={styles.discoveryHintText}>Share your vibe</Text>
+        <View style={[styles.discoveryHintPointer, placement === "desktop" ? styles.discoveryHintPointerLeft : styles.discoveryHintPointerDown]} />
+      </Animated.View>}
     </View>
 
     <Modal visible={Boolean(viewer && current)} animationType="fade" transparent={false} onRequestClose={() => { if (deleteTarget) cancelDelete(); else setViewer(null) }}>
@@ -669,6 +708,11 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
 }
 
 const styles = StyleSheet.create({
+  discoveryHint: { position: "absolute", width: 140, minHeight: 34, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: "#10283B", borderWidth: 1, borderColor: "rgba(101,231,255,0.7)", alignItems: "center", justifyContent: "center", zIndex: 1001, shadowColor: "#49CFFF", shadowOpacity: 0.2, shadowRadius: 6, elevation: 5 },
+  discoveryHintText: { color: "#E4F9FF", fontWeight: "800", fontSize: 12 },
+  discoveryHintPointer: { position: "absolute", width: 9, height: 9, backgroundColor: "#10283B", borderColor: "rgba(101,231,255,0.7)", transform: [{ rotate: "45deg" }] },
+  discoveryHintPointerDown: { bottom: -5, left: 13, borderRightWidth: 1, borderBottomWidth: 1 },
+  discoveryHintPointerLeft: { left: -5, top: 12, borderLeftWidth: 1, borderBottomWidth: 1 },
   deleteOverlay: { ...StyleSheet.absoluteFill, zIndex: 20, backgroundColor: "rgba(0,0,0,0.76)", alignItems: "center", justifyContent: "center", padding: 24 },
   deleteDialog: { width: "100%", maxWidth: 400, borderRadius: 18, padding: 20, backgroundColor: "#101D31", borderWidth: 1, borderColor: "#34506B", gap: 12 },
   deleteTitle: { color: "#F4F8FF", fontSize: 18, fontWeight: "800" },

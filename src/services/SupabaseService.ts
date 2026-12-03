@@ -984,6 +984,17 @@ class SupabaseService {
     }
   }
 
+  async getUpcomingEventCountries(): Promise<string[]> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const query = () => supabase.from('events').select('country_code,slug')
+      .eq('is_deleted', false)
+      .or(`date.gte.${today.toISOString()},ends_at.gte.${today.toISOString()}`)
+      .order('slug');
+    const rows = await loadPublicPages((start, end) => query().range(start, end));
+    return [...new Set(rows.map(row => row.country_code || 'UG'))];
+  }
+
   async getEvents(country = 'ALL'): Promise<Event[]> {
     try {
       // Get today's date at midnight to compare with event dates

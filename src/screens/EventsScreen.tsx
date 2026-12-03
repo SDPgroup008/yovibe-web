@@ -64,7 +64,7 @@ type EventsScreenProps = {
 
 const EventsScreen: React.FC<EventsScreenProps> = ({ initialSearchQuery = "" }) => {
   const navigation = useCompatNavigation()
-  const { country, ready } = useCountry()
+  const { country, ready, refreshCountries } = useCountry()
   const { data: cachedEvents, loading, refetch } = useCachedEvents(country, ready)
   const { onScroll, onContentSizeChange, restorePosition, scrollRef } = useEventsScroll()
   /* console.log('[EventsScreen] 🏗️ RENDER/MOUNT'); */
@@ -269,9 +269,9 @@ const EventsScreen: React.FC<EventsScreenProps> = ({ initialSearchQuery = "" }) 
   // Pull-to-refresh handler
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch(); // Force refresh cached data
+    await Promise.all([refetch(), refreshCountries()]);
     setRefreshing(false);
-  }, [refetch]);
+  }, [refetch, refreshCountries]);
 
   const handleEventSelect = (eventId: string) => {
     navigation.navigate("EventDetail", { eventId });
