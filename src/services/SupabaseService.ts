@@ -545,6 +545,17 @@ class SupabaseService {
     }
   }
 
+  // Vibe Updates needs only these fields, not full venue records or programs.
+  async getVibeVenues(): Promise<Venue[]> {
+    const rows = await loadPublicPages((start, end) => supabase.from("venues")
+      .select("slug,name,background_image_url,owner_id")
+      .eq("is_deleted", false).order("name").order("slug").range(start, end));
+    return rows.map((row: any) => ({
+      id: row.slug, slug: row.slug, name: row.name,
+      backgroundImageUrl: row.background_image_url || "", ownerId: row.owner_id,
+    } as Venue));
+  }
+
   async getVenuesPaginated(pageSize: number = 10, lastCreatedAt?: string): Promise<{ venues: Venue[], lastCreatedAt: string | null }> {
     try {
       let query = supabase
@@ -746,6 +757,8 @@ class SupabaseService {
   async addVenue(venueData: Omit<Venue, "id" | "slug">): Promise<string> {
     try {
       const slug = generateSlug(venueData.name);
+      const image = venueData.backgroundImageUrl;
+      const backgroundImageUrl = image && !/^https?:\/\//i.test(image) ? await this.uploadVenueImage(image) : image;
 
       const { data, error } = await supabase
         .from("venues")
@@ -755,7 +768,7 @@ class SupabaseService {
           country_code: venueData.countryCode || "UG",
           location: venueData.location,
           description: venueData.description,
-          background_image_url: venueData.backgroundImageUrl,
+          background_image_url: backgroundImageUrl,
           tiktok_url: venueData.tiktokUrl || null,
           facebook_url: venueData.facebookUrl || null,
           instagram_url: venueData.instagramUrl || null,
@@ -792,7 +805,7 @@ class SupabaseService {
       if (data.countryCode) updateData.country_code = data.countryCode;
       if (data.location) updateData.location = data.location;
       if (data.description) updateData.description = data.description;
-      if (data.backgroundImageUrl) updateData.background_image_url = data.backgroundImageUrl;
+      if (data.backgroundImageUrl) updateData.background_image_url = /^https?:\/\//i.test(data.backgroundImageUrl) ? data.backgroundImageUrl : await this.uploadVenueImage(data.backgroundImageUrl);
       if (data.tiktokUrl !== undefined) updateData.tiktok_url = data.tiktokUrl || null;
       if (data.facebookUrl !== undefined) updateData.facebook_url = data.facebookUrl || null;
       if (data.instagramUrl !== undefined) updateData.instagram_url = data.instagramUrl || null;
@@ -1205,6 +1218,7 @@ class SupabaseService {
 
 async addEvent(eventData: Omit<Event, "id" | "slug">): Promise<string> {
     try {
+      if (/data:image\//i.test(JSON.stringify(eventData))) throw new Error("Upload event images before saving")
       /* console.log(`[addEvent] 📝 Creating event: ${eventData.name}`); */
       /* console.log(`[addEvent] ticket_design value:`, JSON.stringify(eventData.ticket_design)); */
       /* console.log(`[addEvent] customTicketDesign would be:`, eventData.ticket_design?.enabled); */
@@ -1349,6 +1363,7 @@ async addEvent(eventData: Omit<Event, "id" | "slug">): Promise<string> {
   }
 
   async updateEvent(eventSlug: string, data: Partial<Event>): Promise<void> {
+    if (/data:image\//i.test(JSON.stringify(data))) throw new Error("Upload event images before saving")
     /* console.log("[SupabaseService.updateEvent] 🚀 Called") */
     /* console.log("[SupabaseService.updateEvent]   eventSlug:", eventSlug) */
     /* console.log("[SupabaseService.updateEvent]   data keys:", Object.keys(data)) */

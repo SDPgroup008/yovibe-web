@@ -401,7 +401,7 @@ const AddEventScreen: React.FC<any> = (props) => {
           }
         } catch (error) {
           console.error(`Error uploading fee background for ${fee.name}:`, error)
-          return fee
+          throw new Error(`Could not upload ticket background for ${fee.name}. Please try again.`)
         }
       }
       return fee
@@ -895,6 +895,14 @@ const AddEventScreen: React.FC<any> = (props) => {
       let venueId = selectedVenueId
       let venueName = selectedVenueName
 
+      let imageUrl = image || ""
+      if (imageFile) {
+        const posterSource = imageFile.file || image
+        if (posterSource) imageUrl = await uploadPosterWithTimeout(posterSource)
+      } else if (imageUrl && !/^https?:\/\//i.test(imageUrl)) {
+        imageUrl = await SupabaseService.uploadEventImage(imageUrl)
+      }
+
       if (useCustomVenue) {
         const customVenue = {
           name: customVenueName,
@@ -902,7 +910,7 @@ const AddEventScreen: React.FC<any> = (props) => {
           description: `Custom venue for event: ${name}`,
           categories: ["Other"],
           vibeRating: 4.0,
-          backgroundImageUrl: image || "",
+          backgroundImageUrl: imageUrl,
           // Full precision preserved
           latitude: Number.parseFloat(latitude) || 0,
           longitude: Number.parseFloat(longitude) || 0,
@@ -919,34 +927,11 @@ const AddEventScreen: React.FC<any> = (props) => {
         venueName = customVenueName
       }
 
-      let imageUrl = image || ""
-      if (imageFile) {
-        try {
-          /* console.log("Uploading event poster image...") */
-          const posterSource = imageFile.file || image
-          if (posterSource) {
-            imageUrl = await uploadPosterWithTimeout(posterSource)
-            /* console.log("Image uploaded successfully:", imageUrl?.substring(0, 50) + "...") */
-          } else {
-            console.warn("imageFile is true but image URI is null; skipping upload")
-          }
-        } catch (error) {
-          console.error("Error uploading image:", error)
-          Alert.alert("Warning", "There was an issue uploading the image, but we'll continue creating the event.")
-          imageUrl = ""
-        }
-      }
-
       let processedEntryFees = entryFees
 
       if (entryFees.length > 0) {
         /* console.log("Processing entry fees and uploading backgrounds...") */
-        try {
-          processedEntryFees = await uploadFeeBackgroundsToR2(entryFees, `event-${Date.now()}`)
-        } catch (error) {
-          console.error("Error processing fee backgrounds:", error)
-          Alert.alert("Warning", "Some ticket design backgrounds could not be uploaded")
-        }
+        processedEntryFees = await uploadFeeBackgroundsToR2(entryFees, `event-${Date.now()}`)
       }
 
       const eventData = {

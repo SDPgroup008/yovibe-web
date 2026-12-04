@@ -19,6 +19,16 @@ const IMAGE_DURATION_MS = 5000
 const USE_NATIVE_DRIVER = Platform.OS !== "web"
 const HINT_START = Date.now()
 let hintDismissed = false
+let venueCache: { expiresAt: number; promise: Promise<Venue[]> } | undefined
+function getCachedVibeVenues(): Promise<Venue[]> {
+  if (venueCache && venueCache.expiresAt > Date.now()) return venueCache.promise
+  const promise = SupabaseService.getVibeVenues().catch((error) => {
+    if (venueCache?.promise === promise) venueCache = undefined
+    throw error
+  })
+  venueCache = { expiresAt: Date.now() + 5 * 60_000, promise }
+  return promise
+}
 
 function vibeMediaDiagnosticsEnabled() {
   if (Platform.OS !== "web" || typeof window === "undefined") return false
@@ -347,7 +357,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
   const load = useCallback(async () => {
     try {
       setLoading(true)
-      const allVenues = await SupabaseService.getVenues()
+      const allVenues = await getCachedVibeVenues()
       const active = await VibeUpdateService.getActiveUpdates(allVenues)
       const activeSlugs = new Set(active.map((card) => card.venueSlug))
       const ownedEmpty = canPublish && user && !isAdmin ? allVenues.filter((venue) => venue.ownerId === user.id && !activeSlugs.has(venue.slug || venue.id)).map((venue) => ({ venueSlug: venue.slug || venue.id, venueName: venue.name, posterUrl: venue.backgroundImageUrl, ownerId: venue.ownerId, updates: [] })) : []
@@ -355,7 +365,7 @@ export default function VibeUpdateHub({ placement, iconSize, barHeight }: { plac
       setVenues(allVenues); setCards(allCards); setSeen(await VibeUpdateService.pruneSeen(allCards.flatMap((card) => card.updates)))
     } catch (error) { console.error("Unable to load Vibe Updates:", error) } finally { setLoading(false) }
   }, [canPublish, isAdmin, user])
-  useEffect(() => { void load(); const timer = setInterval(() => void load(), 60_000); return () => clearInterval(timer) }, [load])
+  useEffect(() => { void load(); const timer = setInterval(() => { if (typeof document === "undefined" || document.visibilityState === "visible") void load() }, 60_000); return () => clearInterval(timer) }, [load])
   useEffect(() => { void VibeUpdateService.currentAuthId().then(setAuthorAuthId) }, [user])
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
   useEffect(() => () => { if (trimCandidate) URL.revokeObjectURL(trimCandidate.previewUrl) }, [trimCandidate])
