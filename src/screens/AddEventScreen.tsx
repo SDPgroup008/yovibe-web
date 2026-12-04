@@ -707,48 +707,18 @@ const AddEventScreen: React.FC<any> = (props) => {
         /* console.log("Fee background image selected:", selectedImage.uri.substring(0, 50) + "...") */
         setNewFeeBackgroundFile(selectedImage)
         
-        if (selectedImage.uri.startsWith('data:')) {
-          setNewFeeUploadedBackgroundUrl(selectedImage.uri)
-        } else {
-          try {
-            /* console.log("Uploading fee background to R2...") */
-            const response = await fetch(selectedImage.uri)
-            const blob = await response.blob()
-            const reader = new FileReader()
-            const dataUrl = await new Promise<string>((resolve, reject) => {
-              reader.onload = () => resolve(reader.result as string)
-              reader.onerror = () => reject(new Error('Failed to read image'))
-              reader.readAsDataURL(blob)
-            })
-            
-            const uploaded = await uploadToR2({
-              path: 'ticket-designs',
-              filename: `fee-bg-${Date.now()}.png`,
-              contentType: 'image/png',
-              body: dataUrl,
-            })
-            /* console.log("Fee background uploaded to R2:", uploaded.url) */
-            setNewFeeUploadedBackgroundUrl(uploaded.url)
-          } catch (uploadError) {
-            console.warn("Failed to upload fee background to R2, storing data URL:", uploadError)
-            try {
-              const response = await fetch(selectedImage.uri)
-              const blob = await response.blob()
-              const reader = new FileReader()
-              reader.onload = () => {
-                setNewFeeUploadedBackgroundUrl(reader.result as string)
-              }
-              reader.readAsDataURL(blob)
-            } catch (e) {
-              console.error("Failed to convert image to data URL:", e)
-              Alert.alert("Error", "Failed to process image. Please try again.")
-            }
-          }
-        }
+        setNewFeeUploadedBackgroundUrl(null)
+        const uploaded = await uploadToR2({
+          path: 'ticket-designs',
+          filename: `fee-bg-${Date.now()}.png`,
+          contentType: selectedImage.file?.type || selectedImage.type || 'image/png',
+          body: selectedImage.file || selectedImage.uri,
+        })
+        setNewFeeUploadedBackgroundUrl(uploaded.url)
       }
     } catch (error) {
       console.error("Error picking fee background image:", error)
-      Alert.alert("Error", "Failed to pick image")
+      Alert.alert("Upload failed", "The ticket background could not be uploaded. Please try again.")
     }
   }
 
@@ -766,48 +736,18 @@ const AddEventScreen: React.FC<any> = (props) => {
         /* console.log("Event background image selected:", selectedImage.uri.substring(0, 50) + "...") */
         setEventBackgroundFile(selectedImage)
         
-        if (selectedImage.uri.startsWith('data:')) {
-          setUploadedBackgroundUrl(selectedImage.uri)
-        } else {
-          try {
-            /* console.log("Uploading event background to R2...") */
-            const response = await fetch(selectedImage.uri)
-            const blob = await response.blob()
-            const reader = new FileReader()
-            const dataUrl = await new Promise<string>((resolve, reject) => {
-              reader.onload = () => resolve(reader.result as string)
-              reader.onerror = () => reject(new Error('Failed to read image'))
-              reader.readAsDataURL(blob)
-            })
-            
-            const uploaded = await uploadToR2({
-              path: 'ticket-designs',
-              filename: `event-bg-${Date.now()}.png`,
-              contentType: 'image/png',
-              body: dataUrl,
-            })
-            /* console.log("Event background uploaded to R2:", uploaded.url) */
-            setUploadedBackgroundUrl(uploaded.url)
-          } catch (uploadError) {
-            console.warn("Failed to upload event background to R2, storing data URL:", uploadError)
-            try {
-              const response = await fetch(selectedImage.uri)
-              const blob = await response.blob()
-              const reader = new FileReader()
-              reader.onload = () => {
-                setUploadedBackgroundUrl(reader.result as string)
-              }
-              reader.readAsDataURL(blob)
-            } catch (e) {
-              console.error("Failed to convert image to data URL:", e)
-              Alert.alert("Error", "Failed to process image. Please try again.")
-            }
-          }
-        }
+        setUploadedBackgroundUrl(null)
+        const uploaded = await uploadToR2({
+          path: 'ticket-designs',
+          filename: `event-bg-${Date.now()}.png`,
+          contentType: selectedImage.file?.type || selectedImage.type || 'image/png',
+          body: selectedImage.file || selectedImage.uri,
+        })
+        setUploadedBackgroundUrl(uploaded.url)
       }
     } catch (error) {
       console.error("Error picking event background image:", error)
-      Alert.alert("Error", "Failed to pick image")
+      Alert.alert("Upload failed", "The ticket background could not be uploaded. Please try again.")
     }
   }
 
