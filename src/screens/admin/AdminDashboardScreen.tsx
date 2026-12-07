@@ -111,6 +111,8 @@ const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = () => {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'visitors' | 'notifications' | 'tokens'>('overview');
   const [selectedPeriod, setSelectedPeriod] = useState<'day' | 'week' | 'month' | 'year' | 'decade'>('day');
+  const [expandedCountry, setExpandedCountry] = useState<string | null>(null);
+  useEffect(() => { setExpandedCountry(null); }, [selectedPeriod]);
   const [frequentVisitors, setFrequentVisitors] = useState<UserVisitData[]>([]);
   const [notificationData, setNotificationData] = useState<BroadcastAnalytics | null>(null);
   const [tokenSummary, setTokenSummary] = useState<TokenAnalytics | null>(null);
@@ -523,7 +525,21 @@ const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = () => {
                     const percentage = total ? (country.visitors / total) * 100 : 0;
                     let name = country.countryCode || 'Unknown';
                     if (country.countryCode) { try { name = new Intl.DisplayNames(['en'], { type: 'region' }).of(country.countryCode) || country.countryCode; } catch {} }
-                    return <View key={country.countryCode || 'unknown'} style={st.countryRow}><View style={st.countryLabels}><Text style={st.countryName}>{name}{country.countryCode ? `  ·  ${country.countryCode}` : ''}</Text><Text style={st.countryCount}>{fmt(country.visitors)}  <Text style={st.countryPercent}>{Math.round(percentage)}%</Text></Text></View><View style={st.countryTrack}><View style={[st.countryFill, { width: `${percentage}%` }]} /></View></View>;
+                    const key = country.countryCode || 'unknown';
+                    const expanded = expandedCountry === key;
+                    return <View key={key} style={st.countryRow}>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${name}, ${country.visitors} visitors, show cities`} accessibilityState={{ expanded }} onPress={() => setExpandedCountry(expanded ? null : key)}>
+                        <View style={st.countryLabels}><Text style={st.countryName}>{name}{country.countryCode ? `  ·  ${country.countryCode}` : ''}</Text><Text style={st.countryCount}>{fmt(country.visitors)}  <Text style={st.countryPercent}>{Math.round(percentage)}%</Text>  <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color="#79b8c6" /></Text></View>
+                        <View style={st.countryTrack}><View style={[st.countryFill, { width: `${percentage}%` }]} /></View>
+                      </TouchableOpacity>
+                      {expanded && <View style={st.cityPanel}>
+                        {(country.cities || [{ city: null, visitors: country.visitors }]).map((city) => {
+                          const share = country.visitors ? city.visitors / country.visitors * 100 : 0;
+                          return <View key={city.city || '__unknown'} style={st.cityRow}><View style={st.countryLabels}><Text style={st.cityName}>{city.city || 'Unknown city'}</Text><Text style={st.countryPercent}>{fmt(city.visitors)} · {Math.round(share)}%</Text></View><View style={st.cityTrack}><View style={[st.cityFill, { width: `${share}%` }]} /></View></View>;
+                        })}
+                        <Text style={st.countrySubtitle}>City is an approximate IP location.</Text>
+                      </View>}
+                    </View>;
                   })}
                   <Text style={st.countrySubtitle}>Unknown includes visitors whose country was not recorded.</Text>
                 </View>
@@ -665,6 +681,11 @@ const st = StyleSheet.create({
   countryPercent: { color: '#79b8c6', fontSize: 11, fontWeight: '500' },
   countryTrack: { height: 6, borderRadius: 4, backgroundColor: '#253444', overflow: 'hidden' },
   countryFill: { height: 6, borderRadius: 4, backgroundColor: '#39d6ee' },
+  cityPanel: { marginTop: 10, padding: 12, backgroundColor: '#101523', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(82,230,255,0.1)' },
+  cityRow: { marginBottom: 10 },
+  cityName: { color: '#cfdfed', fontSize: 12, flexShrink: 1 },
+  cityTrack: { height: 4, borderRadius: 4, backgroundColor: '#253444', overflow: 'hidden' },
+  cityFill: { height: 4, borderRadius: 4, backgroundColor: '#7caafa' },
 });
 
 export default AdminDashboardScreen;

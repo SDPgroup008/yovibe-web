@@ -82,7 +82,9 @@ function aggregate(period, sessions, firstSeen, range) {
     const previous = visitorCountries.get(key);
     if (!previous || row.start_time > previous.time || (row.start_time === previous.time && String(row.id) > previous.id)) {
       const countryCode = typeof row.country_code === 'string' && /^[A-Z]{2}$/.test(row.country_code) ? row.country_code : null;
-      visitorCountries.set(key, { time: row.start_time, id: String(row.id), countryCode });
+      const rawCity = typeof row.city === 'string' ? row.city.trim().replace(/\s+/g, ' ') : '';
+      const city = countryCode && rawCity && rawCity.length <= 100 && !/[\u0000-\u001f\u007f]/.test(rawCity) ? rawCity : null;
+      visitorCountries.set(key, { time: row.start_time, id: String(row.id), countryCode, city });
     }
     if (new Date(first) >= range.start && new Date(first) < range.end) newRange.add(key); else if (new Date(first) < range.start) returningRange.add(key);
     const bucketRangeStart = new Date(Math.max(bucketStart(period, index, range).getTime(), range.start.getTime()));
@@ -91,8 +93,16 @@ function aggregate(period, sessions, firstSeen, range) {
   }
   buckets.forEach((bucket, index) => { bucket.uniqueVisitors = inBucket[index].size; bucket.newVisitors = newInBucket[index].size; bucket.returningVisitors = returnInBucket[index].size; });
   const countryCounts = new Map();
-  for (const visitor of visitorCountries.values()) countryCounts.set(visitor.countryCode, (countryCounts.get(visitor.countryCode) || 0) + 1);
-  const countries = [...countryCounts].map(([countryCode, visitors]) => ({ countryCode, visitors })).sort((a, b) => b.visitors - a.visitors || String(a.countryCode || '').localeCompare(String(b.countryCode || '')));
+  for (const visitor of visitorCountries.values()) {
+    const country = countryCounts.get(visitor.countryCode) || { visitors: 0, cities: new Map() };
+    country.visitors++;
+    const cityKey = visitor.city ? visitor.city.normalize('NFKC').toLocaleLowerCase('en') : null;
+    const city = country.cities.get(cityKey) || { city: visitor.city, visitors: 0 };
+    city.visitors++;
+    country.cities.set(cityKey, city);
+    countryCounts.set(visitor.countryCode, country);
+  }
+  const countries = [...countryCounts].map(([countryCode, country]) => ({ countryCode, visitors: country.visitors, cities: [...country.cities.values()].sort((a, b) => b.visitors - a.visitors || String(a.city || '').localeCompare(String(b.city || ''))) })).sort((a, b) => b.visitors - a.visitors || String(a.countryCode || '').localeCompare(String(b.countryCode || '')));
   return { buckets, countries, totals: { sessions: sessions.length, uniqueVisitors: rangeVisitors.size, newVisitors: newRange.size, returningVisitors: returningRange.size, unidentifiedSessions, averageDuration: durationCount ? durationTotal / durationCount : 0 } };
 }
 function bucketStart(period, index, range) {
@@ -141,7 +151,7 @@ exports.handler = async (event) => {
     const period = body.period;
     if (!PERIODS.has(period)) return json(400, { error: 'A valid period is required' });
     const range = rangeFor(period);
-    const sessions = await paged(admin, 'analytics_sessions', 'id,start_time,canonical_visitor_key,duration,country_code', [
+    const sessions = await paged(admin, 'analytics_sessions', 'id,start_time,canonical_visitor_key,duration,country_code,city', [
       (query) => query.gte('start_time', range.start.toISOString()),
       (query) => query.lt('start_time', range.end.toISOString()),
       (query) => query.order('start_time', { ascending: true }),

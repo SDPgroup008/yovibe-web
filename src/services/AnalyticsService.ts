@@ -1,5 +1,5 @@
 import { supabase } from '../config/supabase';
-import { detectVisitorCountry } from './countryPreference';
+import { detectVisitorLocation } from './countryPreference';
 
 const devLog = (..._args: any[]) => { if (__DEV__) { /* logging disabled for production safety */ } }
 
@@ -90,7 +90,7 @@ export interface VisitorAnalyticsResponse {
   period: 'day' | 'week' | 'month' | 'year' | 'decade';
   range: { start: string; end: string };
   buckets: VisitorAnalyticsBucket[];
-  countries: { countryCode: string | null; visitors: number }[];
+  countries: { countryCode: string | null; visitors: number; cities: { city: string | null; visitors: number }[] }[];
   totals: { sessions: number; uniqueVisitors: number; newVisitors: number; returningVisitors: number; unidentifiedSessions: number; averageDuration: number };
 }
 
@@ -180,6 +180,7 @@ export function aggregateVisitorSessions(
 
 class AnalyticsService {
   private detectedCountry: string | null = null;
+  private detectedCity: string | null = null;
   private readonly analyticsDisabledKey = 'yovibe_analytics_disabled';
   private readonly visitorIdKey = 'yovibe_visitor_id';
 
@@ -392,9 +393,11 @@ class AnalyticsService {
     if (this.functionsAreCrossOrigin()) return '';
     try {
       void userId; // The function derives account identity from the verified access token.
-      this.detectedCountry = await detectVisitorCountry();
+      const location = await detectVisitorLocation();
+      this.detectedCountry = location.countryCode;
+      this.detectedCity = location.city;
       const result = await this.functionRequest<{ sessionId: string }>('analytics-session', {
-        action: 'start', guestVisitorId: this.getUniqueVisitorId(), platform, countryCode: this.detectedCountry,
+        action: 'start', guestVisitorId: this.getUniqueVisitorId(), platform, countryCode: this.detectedCountry, city: this.detectedCity,
       });
       return result.sessionId;
     } catch (error) {
@@ -430,7 +433,7 @@ class AnalyticsService {
 
   async touchSession(sessionId: string, platform: 'web' | 'mobile'): Promise<string> {
     const result = await this.functionRequest<{ sessionId: string }>('analytics-session', {
-      action: 'touch', sessionId, guestVisitorId: this.getUniqueVisitorId(), platform, countryCode: this.detectedCountry,
+      action: 'touch', sessionId, guestVisitorId: this.getUniqueVisitorId(), platform, countryCode: this.detectedCountry, city: this.detectedCity,
     });
     return result.sessionId;
   }

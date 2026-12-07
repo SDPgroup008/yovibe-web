@@ -18,19 +18,19 @@ test('the discovery catalogue contains unique supported codes and DRC currencies
   expect(DISCOVERY_COUNTRIES.find((country) => country.code === 'CD')?.currencies).toEqual(['CDF', 'USD']);
 });
 
-test('country endpoint returns only a normalized code with private no-store caching', async () => {
+test('country endpoint returns approximate location with private no-store caching', async () => {
   const response = await visitorCountry(new Request('https://example.test/api/visitor-country'), {
-    geo: { country: { code: ' ke ' } },
+    geo: { country: { code: ' ke ' }, city: ' Nairobi ' },
   });
-  expect(await response.json()).toEqual({ countryCode: 'KE' });
+  expect(await response.json()).toEqual({ countryCode: 'KE', city: 'Nairobi' });
   expect(response.headers.get('cache-control')).toContain('no-store');
 });
 
 test('country endpoint handles absent or malformed geo data', async () => {
   const request = new Request('https://example.test/api/visitor-country');
-  expect(await (await visitorCountry(request, {})).json()).toEqual({ countryCode: null });
+  expect(await (await visitorCountry(request, {})).json()).toEqual({ countryCode: null, city: null });
   expect(await (await visitorCountry(request, { geo: { country: { code: 'UGA' } } })).json())
-    .toEqual({ countryCode: null });
+    .toEqual({ countryCode: null, city: null });
 });
 
 test('saved choice takes precedence over IP detection, including All', async () => {

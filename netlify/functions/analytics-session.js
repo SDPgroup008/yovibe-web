@@ -74,7 +74,9 @@ exports.handler = async (event) => {
     if (error) throw error;
     const countryCode = typeof body.countryCode === 'string' ? body.countryCode.toUpperCase() : '';
     if (/^[A-Z]{2}$/.test(countryCode)) {
-      const { error: countryError } = await admin.from('analytics_sessions').update({ country_code: countryCode })
+      const rawCity = typeof body.city === 'string' ? body.city.trim().replace(/\s+/g, ' ') : '';
+      const city = rawCity.length <= 100 && rawCity && !/[\u0000-\u001f\u007f]/.test(rawCity) ? rawCity : null;
+      const { error: countryError } = await admin.from('analytics_sessions').update({ country_code: countryCode, city })
         .eq('id', data).eq('canonical_visitor_key', canonicalVisitorKey);
       if (countryError) console.warn('analytics-session country update failed', countryError.code || 'unknown');
     }
