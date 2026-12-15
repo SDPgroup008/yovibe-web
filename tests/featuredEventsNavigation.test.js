@@ -26,7 +26,9 @@ describe('featured event navigation', () => {
     expect(screen).toContain('onMomentumScrollEnd');
     expect(screen).toContain('nestedScrollEnabled');
     expect(screen).toContain('ListHeaderComponentStyle={styles.featuredHeader}');
-    expect(screen).toContain('data={displayedEvents || []}');
+    expect(screen).toContain('data={featuredRow.remainingEvents}');
+    expect(screen).toContain('composePartialFeaturedRow');
+    expect(screen).toContain('featuredRow.fillerEvents.map');
     expect(screen).toContain('accessibilityRole="button"');
   });
 

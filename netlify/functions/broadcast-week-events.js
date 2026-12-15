@@ -3,13 +3,13 @@ const { sendEventSummaryBroadcast } = require('../shared/eventSummaryBroadcast')
 const { isScheduledWorkerEnabled, disabledResponse } = require('../shared/stagingScheduledWorkerGate');
 
 exports.handler = async () => {
-  if (!isScheduledWorkerEnabled()) {
-    return disabledResponse('broadcast-week-events');
+  const appEnv = String(process.env.APP_ENV || '').trim().toLowerCase();
+  if (appEnv !== 'production' || process.env.NOTIFICATION_DISPATCH_ENABLED !== 'true') {
+    return { statusCode: 204, body: '' };
   }
 
-  const appEnv = String(process.env.APP_ENV || '').toLowerCase();
-  if (!['production', 'staging', 'stagging'].includes(appEnv) || process.env.NOTIFICATION_DISPATCH_ENABLED !== 'true') {
-    return { statusCode: 204, body: '' };
+  if (!isScheduledWorkerEnabled()) {
+    return disabledResponse('broadcast-week-events');
   }
 
   try {

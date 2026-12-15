@@ -698,11 +698,11 @@ class FirebaseService {
       const querySnapshot = await getDocs(q)
       const deletePromises: Promise<void>[] = []
 
-      for (const doc of querySnapshot.docs) {
-        const data = doc.data()
+      for (const eventDoc of querySnapshot.docs) {
+        const data = eventDoc.data()
         const venueId = data.venueId
         if (venueId) {
-          // console.log(`FirebaseService: Deleting custom venue ${venueId} for expired event ${doc.id}`)
+          // console.log(`FirebaseService: Deleting custom venue ${venueId} for expired event ${eventDoc.id}`)
           const venueRef = doc(db, "YoVibe/data/venues", venueId)
           deletePromises.push(deleteDoc(venueRef))
         }

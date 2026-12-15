@@ -21,6 +21,7 @@ import {
   orderBy,
   limit,
   Timestamp,
+  type QueryConstraint,
 } from "firebase/firestore";
 import { db, hasFirebaseConfig } from "../config/firebase";
 
@@ -640,8 +641,8 @@ class TokenService {
   ): Promise<FirestoreToken[]> {
     if (!hasFirebaseConfig || !db) return [];
     try {
-      let q = collection(db, TOKENS_COLLECTION);
-      const constraints: any[] = [];
+      const tokensRef = collection(db, TOKENS_COLLECTION);
+      const constraints: QueryConstraint[] = [];
       
       if (filter?.isActive !== undefined) {
         constraints.push(where("isActive", "==", filter.isActive));
@@ -661,7 +662,7 @@ class TokenService {
         constraints.push(limit(maxTokens));
       }
       
-      q = query(q, ...constraints);
+      const q = query(tokensRef, ...constraints);
       const snapshot = await getDocs(q);
       
       const tokens: FirestoreToken[] = [];

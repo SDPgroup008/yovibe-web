@@ -26,6 +26,7 @@ web/
 # Firebase service account keys
 *.json
 !package.json
+!/package-lock.json
 !tsconfig.json
 !app.json
 eco-guardian-bd74f-firebase-adminsdk-thlcj-b60714ed55.json

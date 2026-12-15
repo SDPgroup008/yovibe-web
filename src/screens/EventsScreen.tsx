@@ -32,6 +32,7 @@ import LegalLinks from "../components/LegalLinks";
 import CountrySelector from "../components/CountrySelector";
 import { useCountry } from "../contexts/CountryContext";
 import { eventDateKey, formatEventDateRange } from "../utils/eventDateTime";
+import { composePartialFeaturedRow } from "../utils/featuredEventLayout";
 
 // Responsive design hooks
 import { useGridColumns, useLayoutDimensions, useTypography, useSpacing, useDeviceType, BREAKPOINTS } from "../utils/ResponsiveDesign";
@@ -172,6 +173,19 @@ const EventsScreen: React.FC<EventsScreenProps> = ({ initialSearchQuery = "" }) 
       .sort((left, right) => new Date(left.date).getTime() - new Date(right.date).getTime())
       .slice(0, 6);
   }, [events]);
+  const featuredRow = useMemo(
+    () => composePartialFeaturedRow(
+      featuredEvents,
+      displayedEvents,
+      featuredVisibleCards,
+      deviceType.isLargeScreen || deviceType.isTablet,
+    ),
+    [featuredEvents, displayedEvents, featuredVisibleCards, deviceType.isLargeScreen, deviceType.isTablet],
+  );
+  const partialFeaturedCarouselWidth = featuredCardFootprint * featuredEvents.length
+    + featuredCarouselGap * Math.max(0, featuredEvents.length - 1);
+  const partialFeaturedRowWidth = featuredCardFootprint * (featuredEvents.length + featuredRow.fillerEvents.length)
+    + featuredCarouselGap * Math.max(0, featuredEvents.length + featuredRow.fillerEvents.length - 1);
   const featuredMaxIndex = Math.max(0, featuredEvents.length - featuredVisibleCards);
   const canScrollFeatured = featuredMaxIndex > 0;
 
@@ -401,6 +415,35 @@ const EventsScreen: React.FC<EventsScreenProps> = ({ initialSearchQuery = "" }) 
 
   const renderEventItem = useCallback(({ item }: { item: Event }) => renderEventCard(item), [renderEventCard]);
 
+  const renderFeaturedCarousel = (width: number) => (
+    <ScrollView
+      ref={featuredCarouselRef}
+      style={[styles.featuredCarousel, { width }]}
+      horizontal
+      scrollEnabled={canScrollFeatured}
+      pagingEnabled={false}
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={featuredSlideWidth}
+      snapToAlignment="start"
+      disableIntervalMomentum
+      decelerationRate="fast"
+      nestedScrollEnabled
+      directionalLockEnabled
+      alwaysBounceHorizontal
+      scrollEventThrottle={16}
+      onScrollBeginDrag={() => { featuredDraggingRef.current = true; }}
+      onScrollEndDrag={handleFeaturedScrollEnd}
+      onMomentumScrollEnd={handleFeaturedScrollEnd}
+      contentContainerStyle={[styles.featuredCarouselContent, { columnGap: featuredCarouselGap }]}
+    >
+      {featuredEvents.map((event) => (
+        <View key={event.id} style={{ width: featuredCardFootprint }}>
+          {renderEventCard(event)}
+        </View>
+      ))}
+    </ScrollView>
+  );
+
   return (
     <View style={styles.container}>
       {/* SEO Metadata for Events page */}
@@ -474,42 +517,33 @@ const EventsScreen: React.FC<EventsScreenProps> = ({ initialSearchQuery = "" }) 
         <FlatList
           ref={scrollRef}
           onLayout={handleEventListLayout}
-          data={displayedEvents || []}
+          data={featuredRow.remainingEvents}
           keyExtractor={(item) => item.id}
           renderItem={renderEventItem}
           numColumns={gridColumns}
           ListHeaderComponent={featuredEvents.length > 0 ? (
-            <View style={styles.featuredSection} accessibilityRole="summary" accessibilityLabel="YoVibe hot picks">
-              <ScrollView
-                ref={featuredCarouselRef}
-                style={[styles.featuredCarousel, { width: featuredViewportWidth }]}
-                horizontal
-                scrollEnabled={canScrollFeatured}
-                pagingEnabled={false}
-                showsHorizontalScrollIndicator={false}
-                snapToInterval={featuredSlideWidth}
-                snapToAlignment="start"
-                disableIntervalMomentum
-                decelerationRate="fast"
-                nestedScrollEnabled
-                directionalLockEnabled
-                alwaysBounceHorizontal
-                scrollEventThrottle={16}
-                onScrollBeginDrag={() => { featuredDraggingRef.current = true; }}
-                onScrollEndDrag={handleFeaturedScrollEnd}
-                onMomentumScrollEnd={handleFeaturedScrollEnd}
-                contentContainerStyle={[styles.featuredCarouselContent, { columnGap: featuredCarouselGap }]}
+            featuredRow.isPartial ? (
+              <View
+                style={[styles.featuredPartialRow, { width: partialFeaturedRowWidth }]}
+                accessibilityRole="summary"
+                accessibilityLabel="YoVibe hot picks"
               >
-                {featuredEvents.map((event) => (
-                  <View
-                    key={event.id}
-                    style={{ width: featuredCardFootprint }}
-                  >
+                <View style={[styles.featuredSection, styles.featuredSectionPartial, {
+                  width: partialFeaturedCarouselWidth,
+                }]}>
+                  {renderFeaturedCarousel(partialFeaturedCarouselWidth)}
+                </View>
+                {featuredRow.fillerEvents.map((event) => (
+                  <View key={event.id} style={{ width: featuredCardFootprint }}>
                     {renderEventCard(event)}
                   </View>
                 ))}
-              </ScrollView>
-            </View>
+              </View>
+            ) : (
+              <View style={styles.featuredSection} accessibilityRole="summary" accessibilityLabel="YoVibe hot picks">
+                {renderFeaturedCarousel(featuredViewportWidth)}
+              </View>
+            )
           ) : null}
           ListHeaderComponentStyle={styles.featuredHeader}
           getItemLayout={(_: any, index: number) => ({
@@ -517,7 +551,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({ initialSearchQuery = "" }) 
             offset: (cardHeight + spacing.md * 2) * Math.floor(index / gridColumns),
             index,
           })}
-          ListEmptyComponent={<Text style={styles.emptyText}>No upcoming events found</Text>}
+          ListEmptyComponent={featuredRow.isPartial ? null : <Text style={styles.emptyText}>No upcoming events found</Text>}
           ListFooterComponent={isPublicHomepage ? <LegalLinks /> : null}
           contentContainerStyle={[
             styles.eventsList,
@@ -845,6 +879,15 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     paddingTop: responsiveSize(4, 6, 8),
     paddingBottom: responsiveSize(6, 8, 10),
+  },
+  featuredPartialRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    alignSelf: "flex-start",
+  },
+  featuredSectionPartial: {
+    paddingTop: 0,
+    paddingBottom: 0,
   },
   featuredHeader: {
     width: "100%",

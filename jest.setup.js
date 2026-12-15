@@ -1,3 +1,7 @@
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+
 process.env.APP_ENV = process.env.APP_ENV || 'test';
 process.env.SITE_URL = process.env.SITE_URL || 'http://localhost:8888';
 process.env.NEXT_PUBLIC_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:8888';
