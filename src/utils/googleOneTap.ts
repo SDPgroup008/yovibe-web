@@ -13,7 +13,7 @@ export interface GoogleIdentity {
   disableAutoSelect: () => void;
 }
 
-const SESSION_KEY = 'yovibe_google_signin_prompt_seen_v2';
+const SESSION_KEY = 'yovibe_google_one_tap_attempted_v3';
 let attemptedInMemory = false;
 let sdkPromise: Promise<GoogleIdentity> | null = null;
 

@@ -1,10 +1,11 @@
 # Google sign-in setup
 
-On mobile and tablet, YoVibe shows a dismissible, top-overlay sign-in card on
-the public landing page. Continue starts the existing Supabase Google OAuth
-redirect. Google controls any subsequent account chooser. On desktop, Google
-One Tap remains available without a separate YoVibe banner. Google controls
-the position of its own One Tap UI. Neither flow changes native apps.
+On web/PWA, YoVibe requests Google One Tap 10 seconds after app startup, once
+the signed-out state is resolved and the public landing page is active. Google
+controls the account chooser, wording and position; it may suppress the prompt
+based on browser settings or account state. There is no separate YoVibe banner.
+The existing Continue with Google OAuth button remains available. Native apps
+are unchanged.
 
 ## Staging first
 
@@ -18,8 +19,8 @@ the position of its own One Tap UI. Neither flow changes native apps.
    and secret there. Never put the secret in an `EXPO_PUBLIC_*` variable. Leave
    nonce verification enabled and ensure the site's redirect URL is allowed.
 3. Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the staging Netlify build context
-   to the public Web client ID. It enables the landing prompt and supplies the
-   desktop One Tap client ID. Rebuild and deploy.
+   to the public Web client ID. It enables the delayed One Tap prompt on web.
+   Rebuild and deploy.
 4. If not already applied, inspect the existing signup trigger and run
    `202612160001_google_profile_role.sql` in staging. It preserves the
    anonymous-safe trigger behavior and sets new Google users to `regular_user`.
@@ -35,7 +36,7 @@ the position of its own One Tap UI. Neither flow changes native apps.
    Google-only role change. Existing profiles are not modified.
 5. Test a new and existing Google account, dismissal, sign-out, checkout and
    the regular Google OAuth button. Browser privacy settings may suppress
-   desktop One Tap.
+   One Tap, especially in Safari or installed PWAs.
 
 ## Production
 
