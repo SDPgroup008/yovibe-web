@@ -25,10 +25,10 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       # 🔔 Subscribe all tokens in tokens.json to the all-users topic
       - name: Subscribe tokens to all-users

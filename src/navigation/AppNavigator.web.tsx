@@ -204,7 +204,7 @@ export const AuthNavigator = () => {
           fontWeight: "bold",
           fontSize: responsiveSizeFn(16, 18, 20),
         },
-        headerBackTitleVisible: !isSmallDevice,
+        headerBackButtonDisplayMode: isSmallDevice ? "minimal" : "default",
         gestureEnabled: false,
       }}
     >
@@ -240,7 +240,7 @@ export const VenuesStackNavigator = () => {
           fontWeight: "bold",
           fontSize: responsiveSizeFn(16, 18, 20),
         },
-        headerBackTitleVisible: !isSmallDevice,
+        headerBackButtonDisplayMode: isSmallDevice ? "minimal" : "default",
       }}
     >
       <VenuesStack.Screen name="VenuesList" component={VenuesScreen} options={{ title: "Venues" }} />
@@ -313,7 +313,7 @@ export const EventsStackNavigator = () => {
           fontWeight: "bold",
           fontSize: responsiveSizeFn(16, 18, 20),
         },
-        headerBackTitleVisible: !isSmallDevice,
+        headerBackButtonDisplayMode: isSmallDevice ? "minimal" : "default",
       }}
     >
       <EventsStack.Screen name="EventsList" component={EventsScreenWrapper} options={{ title: "Events" }} />
@@ -381,7 +381,7 @@ export const MapStackNavigator = () => {
           fontWeight: "bold",
           fontSize: responsiveSizeFn(16, 18, 20),
         },
-        headerBackTitleVisible: !isSmallDevice,
+        headerBackButtonDisplayMode: isSmallDevice ? "minimal" : "default",
       }}
     >
       <MapStack.Screen name="MapView" component={MapScreenWrapper} options={{ title: "Map" }} />
@@ -442,7 +442,7 @@ export const CalendarStackNavigator = () => {
           fontWeight: "bold",
           fontSize: responsiveSizeFn(16, 18, 20),
         },
-        headerBackTitleVisible: !isSmallDevice,
+        headerBackButtonDisplayMode: isSmallDevice ? "minimal" : "default",
       }}
     >
       <CalendarStack.Screen name="CalendarView" component={EventCalendarScreen} options={{ title: "Calendar" }} />
@@ -503,7 +503,7 @@ export const ProfileStackNavigator = () => {
           fontWeight: "bold",
           fontSize: responsiveSizeFn(16, 18, 20),
         },
-        headerBackTitleVisible: !isSmallDevice,
+        headerBackButtonDisplayMode: isSmallDevice ? "minimal" : "default",
       }}
     >
       <ProfileStack.Screen
@@ -855,7 +855,6 @@ export const MainTabNavigator = () => {
 
             return <Ionicons name={iconName} size={iconSize} color={color} />
           },
-          tabBarVisible: true,
           tabBarActiveTintColor: "#2196F3",
           tabBarInactiveTintColor: "rgba(255, 255, 255, 0.5)",
           tabBarStyle: {

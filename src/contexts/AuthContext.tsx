@@ -6,6 +6,7 @@ import {
   useContext,
   useState,
   useEffect,
+  useCallback,
   useRef,
   type ReactNode,
 } from "react";
@@ -14,6 +15,7 @@ import SupabaseService from "../services/SupabaseService";
 import AnalyticsService from "../services/AnalyticsService";
 import type { User } from "../models/User";
 import { AppState, Platform, Dimensions } from "react-native";
+import { suppressGoogleOneTapAfterSignOut } from "../utils/googleOneTap";
 
 // Responsive context enhancements
 const { width: screenWidth } = Dimensions.get('window');
@@ -27,6 +29,7 @@ export type RedirectIntent = {
 
 interface AuthContextType {
   user: User | null;
+  hasSession: boolean;
   /** legacy name kept for existing consumers */
   isLoading: boolean;
   /** new/alternate name some consumers expect */
@@ -38,6 +41,7 @@ interface AuthContextType {
     userType: "regular_user" | "club_owner" | "admin"
   ) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleIdToken: (credential: string, nonce: string) => Promise<void>;
   signOut: () => Promise<void>;
   updateProfile: (data: { displayName?: string; photoURL?: string }) => Promise<void>;
   setRedirectIntent: (intent: RedirectIntent) => void;
@@ -67,22 +71,19 @@ const AUTH_PROFILE_TIMEOUT_MS = 8000;
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const userRef = useRef<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [operationLoading, setIsLoading] = useState(false);
+  const [resolvingProfile, setResolvingProfile] = useState(true);
+  const [hasSession, setHasSession] = useState(false);
+  const isLoading = operationLoading || resolvingProfile;
 
   // Keep userRef in sync with state
   useEffect(() => {
     userRef.current = user;
   }, [user]);
 
-  // Track whether we've completed the initial auth resolution
-  const initializedRef = useRef(false);
-  
   // Track analytics session
   const sessionIdRef = useRef<string | null>(null);
   const analyticsIdentityRef = useRef<string | null>(null);
-
-  // Prevent overlapping concurrent fetches for the same UID
-  const profileFetchInFlightRef = useRef<string | null>(null);
 
   const withTimeout = async <T,>(promise: Promise<T>, timeoutMs: number, errorMessage: string): Promise<T> => {
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -101,77 +102,57 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   useEffect(() => {
-    /* console.log("AuthContext: Setting up auth state listener"); */
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        /* console.log("AuthContext: Auth state changed, event:", event, "session:", !!session); */
-        try {
-          if (session?.user) {
-            // Skip re-fetching when the profile for this exact UID is already loaded
-            if (userRef.current && userRef.current.uid === session.user.id) {
-              /* console.log("AuthContext: Profile already loaded for this UID — skipping redundant fetch"); */
-              if (!initializedRef.current) initializedRef.current = true;
-              setIsLoading(false);
-              return;
-            }
-
-            // Prevent overlapping concurrent fetches for the same UID
-            if (profileFetchInFlightRef.current === session.user.id) {
-              /* console.log("AuthContext: Fetch already in flight for this UID — skipping duplicate request"); */
-              return;
-            }
-
-            profileFetchInFlightRef.current = session.user.id;
-
-            try {
-              // Authenticated: load profile and set user
-              /* console.log("AuthContext: User authenticated, loading profile for UID:", session.user.id); */
-              // Use ensureUserProfile so that a missing row in public.users is automatically created.
-              // This prevents the endless loading issue after signup or when resuming a session.
-              const userProfile = await withTimeout(
-                SupabaseService.ensureUserProfile(session.user),
-                AUTH_PROFILE_TIMEOUT_MS,
-                `Auth profile resolution timed out after ${AUTH_PROFILE_TIMEOUT_MS}ms`
-              );
-              /* console.log("AuthContext: User profile ensured/loaded:", userProfile?.email); */
-              setUser(userProfile);
-            } catch (profileError) {
-              console.error("AuthContext: Failed to ensure user profile:", profileError);
-              // If user_type is missing, the user should be logged out and treated as viber
-              // Clear user state entirely - don't fall back to a profile
-              setUser(null);
-            } finally {
-              profileFetchInFlightRef.current = null;
-            }
-          } else {
-            // No session
-            /* console.log("AuthContext: No session (signed out)"); */
-            if (!initializedRef.current) {
-              // First time: don't clear user state yet, just mark initialized.
-              /* console.log("AuthContext: No session on initial check — deferring clearing user until initialized."); */
-            } else {
-              // After initial load, a null session means the user is signed out.
-              /* console.log("AuthContext: Session is null after initialization — clearing user."); */
-              setUser(null);
-            }
-          }
-        } catch (error) {
-          console.error("AuthContext: Error while handling auth state change:", error);
-          // On error, be conservative: clear user so UI doesn't assume stale data
-          setUser(null);
-        } finally {
-          // Mark that initial resolution has completed at least once
-          if (!initializedRef.current) {
-            initializedRef.current = true;
-          }
-          setIsLoading(false);
-        }
+    let mounted = true;
+    let activeUid: string | null | undefined;
+    let pendingUid: string | null = null;
+    let generation = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' && Platform.OS === 'web') suppressGoogleOneTapAfterSignOut();
+      const uid = session?.user.id ?? null;
+      setHasSession(!!uid);
+      if (uid === activeUid && (uid === null || pendingUid === uid || userRef.current?.uid === uid)) return;
+      activeUid = uid;
+      const version = ++generation;
+      if (timer) { clearTimeout(timer); timer = null; }
+      pendingUid = null;
+      if (!session?.user) {
+        userRef.current = null;
+        setUser(null);
+        setResolvingProfile(false);
+        return;
       }
-    );
-
+      if (userRef.current?.uid === uid) { setResolvingProfile(false); return; }
+      const authUser = session.user;
+      userRef.current = null;
+      setUser(null);
+      setResolvingProfile(true);
+      pendingUid = uid;
+      // Supabase can hold its auth lock during this callback. Defer all requests.
+      timer = setTimeout(() => {
+        timer = null;
+        if (!mounted || generation !== version) return;
+        void withTimeout(SupabaseService.ensureUserProfile(authUser), AUTH_PROFILE_TIMEOUT_MS,
+          `Auth profile resolution timed out after ${AUTH_PROFILE_TIMEOUT_MS}ms`)
+          .then((profile) => {
+            if (mounted && generation === version) { userRef.current = profile; setUser(profile); }
+          })
+          .catch(() => {
+            if (mounted && generation === version) {
+              console.error('AuthContext: Failed to ensure user profile');
+              userRef.current = null;
+              setUser(null);
+            }
+          })
+          .finally(() => {
+            if (mounted && generation === version) { pendingUid = null; setResolvingProfile(false); }
+          });
+      }, 0);
+    });
     return () => {
-      // console.log("AuthContext: Cleaning up auth listener");
+      mounted = false;
+      generation++;
+      if (timer) clearTimeout(timer);
       subscription?.unsubscribe();
     };
   }, []);
@@ -275,6 +256,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
+  const signInWithGoogleIdToken = useCallback(async (credential: string, nonce: string) => {
+    if (!credential || !nonce) throw new Error('Google credential is missing');
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: 'google', token: credential, nonce,
+    });
+    if (error) throw error;
+    if (!data.session) throw new Error('Google sign-in did not return a session');
+  }, []);
+
   /**
    * signOut
    *
@@ -283,6 +273,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * - Does NOT perform any navigation; navigation decisions should be handled by the caller.
    */
   const signOut = async () => {
+    if (Platform.OS === 'web') suppressGoogleOneTapAfterSignOut();
     setIsLoading(true);
     try {
       // console.log("AuthContext: Signing out...");
@@ -338,12 +329,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const value: AuthContextType = {
     user,
+    hasSession,
     isLoading,
     // Provide the alternate property name expected elsewhere
     loading: isLoading,
     signIn,
     signUp,
     signInWithGoogle,
+    signInWithGoogleIdToken,
     signOut,
     updateProfile,
     setRedirectIntent,

@@ -10,6 +10,7 @@ import { DesktopLayout, MobileLayout } from "./components/Navigation";
 import { LayoutProvider, useLayout } from "./contexts/LayoutContext";
 import { CountryProvider } from "./contexts/CountryContext";
 import { Ionicons } from "@expo/vector-icons";
+import GoogleOneTap from "./components/auth/GoogleOneTap";
 
 // 🔍 Error tracking (Phase 5) — init once at module scope, before React
 // renders. Runs for BOTH web and native entries (App is the shared root).
@@ -564,6 +565,7 @@ function AppContent() {
 
       {/* URL-based routing with navigation */}
       <RouterProvider routes={routes}>
+        <GoogleOneTap />
         <DesktopLayout>
           <MobileLayout>
             <RouteRenderer routes={routes} />

@@ -263,21 +263,22 @@ class SupabaseService {
    * This prevents the "endless loading" issue when a user signs up but the profile row is missing.
    */
   async ensureUserProfile(authUser: any): Promise<User> {
-    try {
-      // First, try to get existing profile
-      const existingProfile = await this.getUserProfile(authUser.id);
-      if (existingProfile) {
-        return existingProfile;
+    const isGoogle = authUser.app_metadata?.provider === 'google';
+    if (isGoogle) {
+      // Do not fabricate a profile if the lookup itself fails.
+      const existing = await this.getUserProfileOrNull(authUser.id);
+      if (existing) return existing;
+    } else {
+      try {
+        return await this.getUserProfile(authUser.id);
+      } catch {
+        // Preserve the existing signup recovery behavior for other providers.
       }
-    } catch (error) {
-      // Profile doesn't exist yet — we'll create it below
-      /* console.log("SupabaseService.ensureUserProfile: No profile row found for UID:", authUser.id); */
     }
 
     // Get user_type from metadata (set during signup in SignUpScreen)
     // If missing, default to 'regular_user' for Google OAuth sign-ins
-    const userType = (authUser.user_metadata?.user_type as UserType | undefined)
-      ?? (authUser.app_metadata?.provider === 'google' ? 'regular_user' : undefined);
+    const userType = isGoogle ? 'regular_user' : (authUser.user_metadata?.user_type as UserType | undefined);
 
     if (!userType) {
       console.warn("SupabaseService.ensureUserProfile: No user_type in metadata - signing out user");
@@ -289,7 +290,7 @@ class SupabaseService {
       uid: authUser.id,
       email: authUser.email || '',
       user_type: userType,
-      display_name: authUser.user_metadata?.display_name || authUser.email?.split('@')[0] || 'User',
+      display_name: authUser.user_metadata?.display_name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'User',
       photo_url: authUser.user_metadata?.photo_url || authUser.user_metadata?.avatar_url || null,
       created_at: new Date().toISOString(),
       last_login_at: new Date().toISOString(),
@@ -302,6 +303,11 @@ class SupabaseService {
         .insert(profileData);
 
       if (insertError) {
+        if (isGoogle) {
+          const existing = await this.getUserProfileOrNull(authUser.id);
+          if (existing) return existing;
+          throw insertError;
+        }
         console.error("SupabaseService.ensureUserProfile: Failed to insert profile:", insertError);
         return this.createBasicProfile(authUser, userType);
       }
@@ -311,6 +317,7 @@ class SupabaseService {
       // Fetch the newly created profile
       return await this.getUserProfile(authUser.id);
     } catch (error) {
+      if (isGoogle) throw error;
       console.error("SupabaseService.ensureUserProfile: Unexpected error while creating profile:", error);
       return this.createBasicProfile(authUser, userType);
     }
