@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1046.0",
-    "@expo/metro-runtime": "~57.0.16",
+    "@expo/metro-runtime": "~57.0.19",
     "@expo/vector-icons": "^15.0.2",
     "@ffmpeg/core": "0.12.10",
     "@ffmpeg/ffmpeg": "0.12.15",
@@ -47,6 +47,7 @@
     "@sentry/react-native": "~7.11.0",
     "@supabase/supabase-js": "^2.106.0",
     "@tensorflow/tfjs": "^4.21.0",
+    "crypto-browserify": "^3.12.0",
     "dotenv": "^17.4.2",
     "expo": "~57.0.25",
     "expo-asset": "~57.0.18",
