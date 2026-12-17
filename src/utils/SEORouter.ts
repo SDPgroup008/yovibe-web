@@ -40,9 +40,9 @@ export const ROUTE_SEO_CONFIG: Record<string, RouteSEOConfig> = {
   
   '/': {
     path: '/',
-    title: 'YoVibe | Buy Tickets, Discover Events & Venues in Uganda',
-    description: 'Buy event tickets in Uganda on YoVibe. Discover events, concerts, parties, and venues in Kampala, Entebbe, Jinja and many other parts of Uganda.',
-    keywords: ['yovibe', 'buy tickets', 'events', 'venues', 'parties', 'uganda', 'kampala'],
+    title: 'YoVibe: Events & Smart Ticketing',
+    description: 'Browse and buy tickets for upcoming events, concerts, live music, trips & tours and many more. YoVibe - Easy & Smart Ticketing',
+    keywords: ['yovibe', 'buy tickets', 'events', 'venues', 'smart ticketing', 'Africa', 'trips', 'tours'],
     priority: 'high',
     changefreq: 'daily',
     type: 'website',
@@ -50,9 +50,9 @@ export const ROUTE_SEO_CONFIG: Record<string, RouteSEOConfig> = {
 
   '/events': {
     path: '/events',
-    title: 'Events & Tickets in Uganda - Discover Parties, Concerts & More | YoVibe',
-    description: 'Browse and buy tickets for upcoming events, parties, concerts, and live music across Kampala, Entebbe, Jinja and many other parts of Uganda. Find the best events and buy tickets on YoVibe.',
-    keywords: ['events', 'tickets', 'buy tickets', 'parties', 'concerts', 'live music', 'kampala events', 'uganda events'],
+    title: 'Events & Smart Ticketing in Africa | YoVibe',
+    description: 'Find your next experience: concerts, live music, trips, tours and more. Explore upcoming events and buy tickets easily with YoVibe.',
+    keywords: ['events', 'tickets', 'buy tickets', 'smart ticketing', 'concerts', 'live music', 'trips', 'tours', 'Africa events'],
     priority: 'high',
     changefreq: 'daily',
     type: 'website',

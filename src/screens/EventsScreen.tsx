@@ -70,7 +70,9 @@ const EventsScreen: React.FC<EventsScreenProps> = ({ initialSearchQuery = "" }) 
   const { onScroll, onContentSizeChange, restorePosition, scrollRef } = useEventsScroll()
   /* console.log('[EventsScreen] 🏗️ RENDER/MOUNT'); */
   // SEO Metadata for Events page
-  const eventSeo = SCREEN_SEO.events;
+  const eventSeo = typeof window !== "undefined" && window.location.pathname === "/"
+    ? SCREEN_SEO.home
+    : SCREEN_SEO.events;
   const seoUrl =
     typeof window !== "undefined"
       ? `${window.location.origin}${window.location.pathname}`

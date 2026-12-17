@@ -205,3 +205,7 @@ supabase/
 
 yovibe-schema-catalog.csv
 netlify/modern-functions/
+
+# Reviewed dependency security policy
+!security/dependency-exceptions.json
+!security/README.md

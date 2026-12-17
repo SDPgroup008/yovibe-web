@@ -15,9 +15,9 @@ export const SEO_KEYWORDS = {
 
 // Default SEO configuration for YoVibe
 export const DEFAULT_SEO = {
-  title: "YoVibe | Buy Tickets, Discover Events & Venues in Uganda",
+  title: "YoVibe: Events & Smart Ticketing",
   description:
-    "Buy event tickets in Uganda on YoVibe. Discover events, concerts, parties, and venues in Kampala, Entebbe, Jinja and many other parts of Uganda.",
+    "Browse and buy tickets for upcoming events, concerts, live music, trips & tours and many more. YoVibe - Easy & Smart Ticketing",
   keywords: SEO_KEYWORDS,
   url: publicSiteUrl(),
   siteName: "YoVibe",
@@ -416,11 +416,17 @@ export const SEOMetadata: React.FC<SEOMetadataProps> = ({
 
 // Screen-specific SEO configurations for YoVibe
 export const SCREEN_SEO = {
+  home: {
+    title: DEFAULT_SEO.title,
+    description: DEFAULT_SEO.description,
+    keywords: ["events in Africa", "smart ticketing", "buy tickets", "concerts", "live music", "trips", "tours"],
+    type: "website" as const,
+  },
   events: {
-    title: "Events & Tickets in Uganda - Discover Parties, Concerts & More | YoVibe",
+    title: "Events & Smart Ticketing in Africa | YoVibe",
     description:
-      "Browse and buy tickets for upcoming events, parties, concerts, and live music across Kampala, Entebbe, Jinja and many other parts of Uganda. Find the best events and buy tickets on YoVibe.",
-    keywords: ["events", "tickets", "buy tickets", "parties", "concerts", "live music", "Kampala events", "Uganda events"],
+      "Find your next experience: concerts, live music, trips, tours and more. Explore upcoming events and buy tickets easily with YoVibe.",
+    keywords: ["events", "tickets", "buy tickets", "smart ticketing", "concerts", "live music", "trips", "tours", "Africa events"],
     type: "website" as const,
   },
   venues: {

@@ -49,12 +49,12 @@ const EVENT_SELECT = 'slug,name,description,poster_image_url,date,ends_at,time,c
 const VENUE_SELECT = 'slug,name,description,location,background_image_url';
 const FEATURED_EVENT_LIMIT = 6;
 const PAGE_SOCIAL_CONTENT: Record<SocialCardKind, { title: string; description: string }> = {
-  home: { title: 'YoVibe | Buy Tickets, Discover Events & Venues in Uganda', description: 'Discover venues, upcoming events, nightlife, and tickets across Uganda with YoVibe.' },
-  events: { title: 'Events & Tickets in Uganda | YoVibe', description: 'Browse concerts, parties, live music, and upcoming events across Uganda.' },
+  home: { title: 'YoVibe: Events & Smart Ticketing', description: 'Browse and buy tickets for upcoming events, concerts, live music, trips & tours and many more. YoVibe - Easy & Smart Ticketing' },
+  events: { title: 'Events & Smart Ticketing in Africa | YoVibe', description: 'Find your next experience: concerts, live music, trips, tours and more. Explore upcoming events and buy tickets easily with YoVibe.' },
   venues: { title: 'Venues & Nightlife in Uganda | YoVibe', description: 'Discover clubs, bars, lounges, and venues worth showing up for across Uganda.' },
   calendar: { title: 'Event Calendar | YoVibe', description: 'See upcoming events and plan your next moment with YoVibe.' },
   map: { title: 'Explore Events & Venues on the Map | YoVibe', description: 'Find events, venues, and nightlife experiences around Uganda.' },
-  about: { title: 'About YoVibe', description: 'Your No.1 ticketing platform for discovering venues, events, and the vibe around you.' },
+  about: { title: 'About YoVibe', description: 'YoVibe is your No.1 ticketing platform offering easy and smart ticketing. Discover events and venues. Easily buy and sell tickets.' },
   tickets: { title: 'Buy Event Tickets | YoVibe', description: 'Choose your ticket and join the experience with YoVibe.' },
 };
 
@@ -427,7 +427,14 @@ export function buildEventDocument(event: PublicEvent, canonicalUrl: string, sol
   const summary = `<main id="yovibe-event-summary" data-yovibe-seo-fallback="true" hidden aria-hidden="true"><article>${image ? `<img src="${htmlEscape(image)}" alt="${htmlEscape(`Poster for ${name}`)}">` : ''}<h1>${htmlEscape(name)}</h1><p>${htmlEscape(description)}</p><p><strong>Date and time:</strong> <time datetime="${htmlEscape(start.toISOString())}">${htmlEscape(formatEventDate(start, event.time))}</time></p>${venueMarkup}${artistMarkup}${ticketMarkup}<p><a href="${htmlEscape(purchaseUrl)}">Buy tickets for ${htmlEscape(name)}</a></p></article></main>`;
   const socialImage = socialPreview.image;
   const socialTitle = `${name} | YoVibe`;
-  const socialText = socialDescription(description, `Discover ${name} on YoVibe.`);
+  const dateLabel = new Intl.DateTimeFormat('en-UG', {
+    timeZone: 'Africa/Kampala', day: 'numeric', month: 'short', year: 'numeric',
+  }).format(start);
+  const ticketAction = event.is_free_entry ? `Join ${name}` : `Get tickets for ${name}`;
+  const socialText = socialDescription(
+    `${ticketAction}${venueName ? ` at ${venueName}` : locality ? ` in ${locality}` : ''} on ${dateLabel}.${event.is_free_entry ? ' Free entry.' : ''} ${description}`,
+    `Discover ${name} on YoVibe.`,
+  );
   const head = `${buildSocialHead({ title: socialTitle, description: socialText, canonicalUrl, image: socialImage, imageAlt: image ? `Poster for ${name}` : `${name} — YoVibe event card` })}<script id="yovibe-event-jsonld" type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>`;
   return { head, summary };
 }

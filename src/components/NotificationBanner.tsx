@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Animated, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, Animated, StyleSheet, Platform } from 'react-native';
 
 interface NotificationBannerProps {
   title: string;
@@ -35,7 +35,10 @@ const NotificationBanner: React.FC<NotificationBannerProps> = ({ title, body, on
   };
 
   return (
-    <Animated.View style={[styles.banner, { transform: [{ translateY: slideAnim }] }]}>
+    <Animated.View
+      style={[styles.banner, { transform: [{ translateY: slideAnim }] }]}
+      {...(Platform.OS === 'web' ? { dataSet: { nosnippet: '' } } : {})}
+    >
       <View style={styles.bannerContent}>
         <Text style={styles.bannerTitle}>{title}</Text>
         <Text style={styles.bannerBody}>{body}</Text>

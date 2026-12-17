@@ -14,7 +14,6 @@ module.exports = async (env, argv) => {
   // Add a fallback for node modules
   config.resolve.fallback = {
     ...config.resolve.fallback,
-    crypto: require.resolve("crypto-browserify"),
     stream: require.resolve("stream-browserify"),
     path: require.resolve("path-browserify"),
     fs: false,

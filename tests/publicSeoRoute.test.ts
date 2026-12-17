@@ -3,8 +3,48 @@ import publicSeoStatus, { buildEventDocument, buildFeaturedEventsMarkup, buildPa
 import { robotsBody } from '../netlify/edge-functions/robots';
 import fs from 'fs';
 import path from 'path';
+import { DEFAULT_SEO, SCREEN_SEO } from '../src/components/SEOMetadata';
+import { ROUTE_SEO_CONFIG } from '../src/utils/SEORouter';
 
 describe('public SEO route handling', () => {
+  test('keeps server and browser titles and descriptions consistent for both event landings', () => {
+    for (const [page, route, browser] of [
+      ['home', '/', SCREEN_SEO.home],
+      ['events', '/events', SCREEN_SEO.events],
+    ] as const) {
+      const { head } = buildPageDocument(page, `https://yovibe.net${route}`);
+      const decodedHead = head.replace(/&amp;/g, '&');
+      expect(decodedHead).toContain(`<title>${browser.title}</title>`);
+      for (const attribute of ['name="description"', 'property="og:description"', 'name="twitter:description"']) {
+        expect(decodedHead).toContain(`${attribute} content="${browser.description}"`);
+      }
+      expect(ROUTE_SEO_CONFIG[route].title).toBe(browser.title);
+      expect(ROUTE_SEO_CONFIG[route].description).toBe(browser.description);
+    }
+    expect(DEFAULT_SEO.title).toBe('YoVibe: Events & Smart Ticketing');
+    expect(DEFAULT_SEO.description).toBe('Browse and buy tickets for upcoming events, concerts, live music, trips & tours and many more. YoVibe - Easy & Smart Ticketing');
+    expect(buildPageDocument('about', 'https://yovibe.net/about').head).toContain('YoVibe is your No.1 ticketing platform offering easy and smart ticketing.');
+  });
+
+  test('gives event snippets distinct ticket, date and venue details without changing the stored schema description', () => {
+    const event = {
+      slug: 'live-show', name: 'Live Show', description: 'An evening of acoustic music.',
+      date: '2030-12-20T18:00:00+03:00', venue_name: 'Riverside Stage', location: 'Jinja', country_code: 'UG',
+    };
+    const paid = buildEventDocument(event, 'https://yovibe.net/events/live-show')!;
+    const free = buildEventDocument({ ...event, is_free_entry: true }, 'https://yovibe.net/events/live-show')!;
+    expect(paid.head).toContain('Get tickets for Live Show at Riverside Stage on 20 Dec 2030. An evening of acoustic music.');
+    expect(free.head).toContain('Join Live Show at Riverside Stage on 20 Dec 2030. Free entry.');
+    const graph = JSON.parse(paid.head.match(/<script[^>]*>(.*?)<\/script>/)![1]);
+    expect(graph['@graph'][0].description).toBe(event.description);
+    expect(graph['@graph'][0].location).toEqual({
+      '@type': 'Place', name: 'Riverside Stage',
+      address: { '@type': 'PostalAddress', addressLocality: 'Jinja', addressCountry: 'UG' },
+    });
+    expect(paid.summary).toContain('Riverside Stage, Jinja');
+    expect(paid.head.match(/<meta name="description"/g)).toHaveLength(1);
+  });
+
   test('serves the SEO homepage without replaying the Edge pipeline when featured-event lookup fails', async () => {
     const previousNetlify = (globalThis as any).Netlify;
     const hadNetlify = Object.prototype.hasOwnProperty.call(globalThis, 'Netlify');

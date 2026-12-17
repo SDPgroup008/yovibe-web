@@ -95,7 +95,10 @@ function PermissionBanner({ mode, onPrimary, onDismiss }: PermissionBannerProps)
   };
 
   return (
-    <View style={[styles.permissionBanner, { transform: [{ translateY: slideAnim }] }]}>
+    <View
+      style={[styles.permissionBanner, { transform: [{ translateY: slideAnim }] }]}
+      {...(Platform.OS === "web" ? { dataSet: { nosnippet: "" } } : {})}
+    >
       <View style={styles.permissionContent}>
         <Text style={styles.permissionTitle}>{content.title}</Text>
         <Text style={styles.permissionBody}>{content.body}</Text>
@@ -130,7 +133,10 @@ function NotificationBanner({ title, body, onClose }) {
   };
 
   return (
-    <View style={[styles.banner, { transform: [{ translateY: slideAnim }] }]}>
+    <View
+      style={[styles.banner, { transform: [{ translateY: slideAnim }] }]}
+      {...(Platform.OS === "web" ? { dataSet: { nosnippet: "" } } : {})}
+    >
       <View style={styles.bannerContent}>
         <Text style={styles.bannerTitle}>{title}</Text>
         <Text style={styles.bannerBody}>{body}</Text>

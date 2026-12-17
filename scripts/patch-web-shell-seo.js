@@ -6,11 +6,11 @@ const messagingWorkerPath = path.join(__dirname, "..", "dist", "firebase-messagi
 const sourceOgImagePath = path.join(__dirname, "..", "assets", "og-image.png");
 const publishedOgImagePath = path.join(__dirname, "..", "dist", "assets", "og-image.png");
 
-const title = "YoVibe | Buy Tickets, Discover Events & Venues in Uganda";
+const title = "YoVibe: Events & Smart Ticketing";
 const description =
-  "Buy event tickets in Uganda on YoVibe. Discover events, concerts, parties, and venues in Kampala, Entebbe, Jinja and many other parts of Uganda.";
+  "Browse and buy tickets for upcoming events, concerts, live music, trips & tours and many more. YoVibe - Easy & Smart Ticketing";
 const keywords =
-  "yovibe, yo vibe, vibe, uganda events, kampala nightlife, entebbe venues, mukono events, jinja events, ugandan artists, concerts, parties";
+  "yovibe, yo vibe, events in Africa, smart ticketing, buy tickets, concerts, live music, trips, tours, Uganda events, Kampala events";
 // Netlify production already supplies SITE_URL for server functions. Accept
 // that same value for the static shell so promotion does not require copying
 // or changing production environment variables.
@@ -79,14 +79,14 @@ const headInjection = `
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="YoVibe — Discover events and tickets in Uganda" />
+    <meta property="og:image:alt" content="YoVibe — Events & Smart Ticketing" />
     <meta property="og:site_name" content="YoVibe" />
     <meta property="og:locale" content="en_UG" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${title}" />
     <meta name="twitter:description" content="${description}" />
     <meta name="twitter:image" content="${ogImage}" />
-    <meta name="twitter:image:alt" content="YoVibe — Discover events and tickets in Uganda" />
+    <meta name="twitter:image:alt" content="YoVibe — Events & Smart Ticketing" />
     <link rel="canonical" href="${canonicalUrl}" />
     <meta name="theme-color" content="#121212" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -103,9 +103,8 @@ const headInjection = `
 const noScriptReplacement = `
     <noscript>
       <div style="padding:24px 24px 2px;font-family:Arial,sans-serif;line-height:1.5;color:#111;background:#fff;max-width:720px;margin:0 auto;">
-        <h1 style="font-size:28px;margin-bottom:12px;">YoVibe</h1>
-        <p style="margin:0 0 12px;">Discover nightlife events, concerts, parties, artists, and venues across Uganda.</p>
-        <p style="margin:0 0 12px;">Browse upcoming events in Kampala, Entebbe, Mukono, and Jinja, or explore popular venues and live entertainment.</p>
+        <h1 style="font-size:28px;margin-bottom:12px;">${title}</h1>
+        <p style="margin:0 0 12px;">${description}</p>
         <nav aria-label="YoVibe public navigation" style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px;">
           <a href="${siteUrl}/events">Events</a>
           <a href="${siteUrl}/venues">Venues</a>
@@ -113,7 +112,7 @@ const noScriptReplacement = `
           <a href="${siteUrl}/map">Map</a>
           <a href="${siteUrl}/about">About</a>
         </nav>
-        <p style="margin:0;">YoVibe helps people discover and buy tickets for events, concerts, parties, and nightlife across Uganda.</p>
+        <p style="margin:0;">Discover venues and experiences, or create an event and sell tickets with YoVibe.</p>
         <footer id="yovibe-home-legal-footer" aria-label="YoVibe legal information" style="display:flex;gap:12px;flex-wrap:wrap;margin:20px 0 0;font-size:14px;">
           <a href="${siteUrl}/privacy">Privacy Policy</a>
           <a href="${siteUrl}/terms">Terms of Service</a>

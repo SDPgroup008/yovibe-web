@@ -58,8 +58,8 @@ export const PublicInfoScreen: React.FC = () => (
   <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
     <SEOMetadata
       title="About YoVibe"
-      description="YoVibe is your No.1 ticketing platform for discovering venues, upcoming events, nightlife, and the vibe across Uganda, while making it easy to buy and sell tickets."
-      keywords={['YoVibe ticketing platform', 'buy tickets', 'sell tickets', 'Uganda events', 'venues', 'event discovery']}
+      description="YoVibe is your No.1 ticketing platform offering easy and smart ticketing. Discover events and venues. Easily buy and sell tickets."
+      keywords={['YoVibe ticketing platform', 'smart ticketing', 'buy tickets', 'sell tickets', 'Africa events', 'venues', 'event discovery']}
       url="https://yovibe.net/about"
     />
 
@@ -78,7 +78,7 @@ export const PublicInfoScreen: React.FC = () => (
       <Text style={styles.eyebrow}>ABOUT THE PLATFORM</Text>
       <Text style={styles.title} accessibilityRole="header">Find the moments{ '\n' }that move you.</Text>
       <Text style={styles.lede}>
-        YoVibe is your No.1 ticketing platform—a place to discover venues, upcoming events, and the vibe around you, while making it easy to buy and sell tickets. Explore Uganda’s events in one clear, easy-to-use place so you can spend less time searching and more time being there.
+        YoVibe is your No.1 ticketing platform offering easy and smart ticketing—a place to discover venues, upcoming events, and the vibe around you, while making it easy to buy and sell tickets. Explore events, concerts, live music, trips and tours in one clear, easy-to-use place so you can spend less time searching and more time being there.
       </Text>
       <View style={styles.signalRow} accessibilityLabel="YoVibe event discovery platform">
         <View style={styles.signalDot} />
